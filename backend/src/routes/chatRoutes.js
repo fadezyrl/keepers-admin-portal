@@ -201,6 +201,21 @@ router.post(
 );
 
 router.get(
+  '/members/:userId/moderation',
+  requirePermission('chat.read'),
+  asyncHandler(async (req, res) => {
+    const isAdmin = await chatModerationService.userHasAdminRole(
+      req.params.userId,
+    );
+    return ok(res, {
+      userId: req.params.userId,
+      isAdmin,
+      canReportOrBlock: !isAdmin && req.params.userId !== req.user.id,
+    });
+  }),
+);
+
+router.get(
   '/blocks',
   requirePermission('chat.read'),
   asyncHandler(async (req, res) => {

@@ -418,7 +418,10 @@ async function deleteAccount(userId, email, currentPassword, req) {
          avatar_url = NULL,
          first_name = 'Deleted',
          last_name = 'Member',
-         username = $3
+         username = $3,
+         approved_by = CASE WHEN approved_by = $1 THEN NULL ELSE approved_by END,
+         rejected_by = CASE WHEN rejected_by = $1 THEN NULL ELSE rejected_by END,
+         suspended_by = CASE WHEN suspended_by = $1 THEN NULL ELSE suspended_by END
        WHERE id = $1`,
       [userId, `deleted+${userId}@keepers.invalid`, `deleted_${userId.slice(0, 8)}`],
     );
@@ -431,6 +434,7 @@ async function deleteAccount(userId, email, currentPassword, req) {
     await client.query(`DELETE FROM notification_preferences WHERE user_id = $1`, [userId]);
     await client.query(`DELETE FROM notifications WHERE user_id = $1`, [userId]);
     await client.query(`DELETE FROM user_roles WHERE user_id = $1`, [userId]);
+    await client.query(`DELETE FROM device_tokens WHERE user_id = $1`, [userId]);
     await client.query(
       `UPDATE trip_registrations SET status = 'cancelled', cancelled_at = NOW(), updated_at = NOW()
        WHERE user_id = $1 AND status IN ('registered', 'waitlist', 'pending')`,
@@ -447,6 +451,109 @@ async function deleteAccount(userId, email, currentPassword, req) {
     );
     await client.query(
       `UPDATE member_media SET deleted_at = NOW() WHERE user_id = $1 AND deleted_at IS NULL`,
+      [userId],
+    );
+
+    // Clear NO ACTION FKs that stamp this auth user as actor/uploader/reviewer.
+    // Without this, admin.auth.deleteUser fails with "Database error deleting user".
+    await client.query(
+      `UPDATE announcements SET created_by = NULL WHERE created_by = $1`,
+      [userId],
+    );
+    await client.query(
+      `UPDATE announcements SET updated_by = NULL WHERE updated_by = $1`,
+      [userId],
+    );
+    await client.query(
+      `UPDATE app_settings SET updated_by = NULL WHERE updated_by = $1`,
+      [userId],
+    );
+    await client.query(
+      `UPDATE audit_logs SET actor_id = NULL WHERE actor_id = $1`,
+      [userId],
+    );
+    await client.query(
+      `UPDATE documents SET updated_by = NULL WHERE updated_by = $1`,
+      [userId],
+    );
+    await client.query(
+      `UPDATE events SET created_by = NULL WHERE created_by = $1`,
+      [userId],
+    );
+    await client.query(
+      `UPDATE gallery_items SET created_by = NULL WHERE created_by = $1`,
+      [userId],
+    );
+    await client.query(
+      `UPDATE hero_slides SET created_by = NULL WHERE created_by = $1`,
+      [userId],
+    );
+    await client.query(
+      `UPDATE member_media SET uploaded_by = NULL WHERE uploaded_by = $1`,
+      [userId],
+    );
+    await client.query(
+      `UPDATE member_profiles SET approved_by = NULL WHERE approved_by = $1`,
+      [userId],
+    );
+    await client.query(
+      `UPDATE member_profiles SET rejected_by = NULL WHERE rejected_by = $1`,
+      [userId],
+    );
+    await client.query(
+      `UPDATE member_profiles SET suspended_by = NULL WHERE suspended_by = $1`,
+      [userId],
+    );
+    await client.query(
+      `UPDATE membership_history SET changed_by = NULL WHERE changed_by = $1`,
+      [userId],
+    );
+    await client.query(
+      `UPDATE membership_upgrade_requests SET reviewed_by = NULL WHERE reviewed_by = $1`,
+      [userId],
+    );
+    await client.query(
+      `UPDATE role_promotion_requests SET reviewed_by = NULL WHERE reviewed_by = $1`,
+      [userId],
+    );
+    await client.query(
+      `UPDATE sponsors SET created_by = NULL WHERE created_by = $1`,
+      [userId],
+    );
+    await client.query(
+      `UPDATE sponsors SET updated_by = NULL WHERE updated_by = $1`,
+      [userId],
+    );
+    await client.query(
+      `UPDATE trip_attendance SET marked_by = NULL WHERE marked_by = $1`,
+      [userId],
+    );
+    await client.query(
+      `UPDATE trip_media SET uploaded_by = NULL WHERE uploaded_by = $1`,
+      [userId],
+    );
+    await client.query(
+      `UPDATE trip_pre_marshall_assignments SET assigned_by = NULL WHERE assigned_by = $1`,
+      [userId],
+    );
+    await client.query(
+      `UPDATE trip_rating_history SET changed_by = NULL WHERE changed_by = $1`,
+      [userId],
+    );
+    await client.query(
+      `UPDATE trip_registrations SET reviewed_by = NULL WHERE reviewed_by = $1`,
+      [userId],
+    );
+    await client.query(
+      `UPDATE trips SET created_by = NULL WHERE created_by = $1`,
+      [userId],
+    );
+    await client.query(
+      `UPDATE trips SET updated_by = NULL WHERE updated_by = $1`,
+      [userId],
+    );
+    await client.query(
+      `UPDATE user_roles SET assigned_by = NULL WHERE assigned_by = $1`,
       [userId],
     );
   });
