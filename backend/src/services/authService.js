@@ -571,6 +571,16 @@ async function deleteAccount(userId, email, currentPassword, req) {
     // non-fatal — profile already scrubbed
   }
 
+  // Audit while the Auth user still exists (actor_id FK → auth.users).
+  await writeAudit({
+    actorId: userId,
+    action: 'member.delete_account',
+    entityType: 'member_profiles',
+    entityId: userId,
+    metadata: { emailScrubbed: true },
+    req,
+  });
+
   // Invalidate refresh/session tokens before removing the auth user
   try {
     if (typeof admin.auth.admin.signOut === 'function') {
@@ -582,16 +592,17 @@ async function deleteAccount(userId, email, currentPassword, req) {
 
   const { error: deleteError } = await admin.auth.admin.deleteUser(userId);
   if (deleteError) {
-    throw new AppError(500, 'DELETE_FAILED', deleteError.message);
+    // User may already be gone from a prior partial delete — treat as success.
+    const msg = String(deleteError.message || '').toLowerCase();
+    const alreadyGone =
+      msg.includes('not found') ||
+      msg.includes('user not found') ||
+      deleteError.status === 404 ||
+      deleteError.code === 'user_not_found';
+    if (!alreadyGone) {
+      throw new AppError(500, 'DELETE_FAILED', deleteError.message);
+    }
   }
-
-  await writeAudit({
-    actorId: userId,
-    action: 'member.delete_account',
-    entityType: 'member_profiles',
-    entityId: userId,
-    req,
-  });
 
   return { message: 'Account deleted' };
 }
