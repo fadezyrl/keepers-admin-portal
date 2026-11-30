@@ -103,6 +103,9 @@ function createChatSocketServer(httpServer, { corsOrigins = [] } = {}) {
       presenceMode: getPresenceMode(),
     });
 
+    // Track joins ourselves — socket.rooms can already be empty in disconnect.
+    socket.data.joinedConversations = new Set();
+
     socket.on('chat:join', async (payload, ack) => {
       try {
         const conversationId = payload?.conversationId;
@@ -110,7 +113,9 @@ function createChatSocketServer(httpServer, { corsOrigins = [] } = {}) {
         // ACL on every join
         await chatService.assertCanAccessConversation(conversationId, user);
         socket.join(`conversation:${conversationId}`);
-        await setViewing(conversationId, user.id, socket.deviceId, true);
+        socket.data.joinedConversations.add(conversationId);
+        // Do NOT mark viewing here — client sends chat:presence.viewing when
+        // the thread is actually on-screen. Join alone must not suppress FCM.
         if (typeof ack === 'function') ack({ ok: true });
       } catch (err) {
         if (typeof ack === 'function') {
@@ -130,6 +135,7 @@ function createChatSocketServer(httpServer, { corsOrigins = [] } = {}) {
         const conversationId = payload?.conversationId;
         if (conversationId) {
           socket.leave(`conversation:${conversationId}`);
+          socket.data.joinedConversations.delete(conversationId);
           await setViewing(conversationId, user.id, socket.deviceId, false);
         }
         if (typeof ack === 'function') ack({ ok: true });
@@ -227,13 +233,11 @@ function createChatSocketServer(httpServer, { corsOrigins = [] } = {}) {
 
     socket.on('disconnect', async () => {
       untrackSocket(user.id, socket.id);
-      // Best-effort: clear viewing for rooms this socket was in
-      for (const room of socket.rooms) {
-        if (room.startsWith('conversation:')) {
-          const conversationId = room.slice('conversation:'.length);
-          await setViewing(conversationId, user.id, socket.deviceId, false);
-        }
+      const joined = socket.data.joinedConversations || new Set();
+      for (const conversationId of joined) {
+        await setViewing(conversationId, user.id, socket.deviceId, false);
       }
+      joined.clear();
     });
   });
 

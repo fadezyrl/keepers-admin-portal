@@ -371,8 +371,16 @@ async function mapMessagesBatch(
     ),
     senderIds.length
       ? query(
-          `SELECT id, first_name, last_name, avatar_url
-           FROM member_profiles WHERE id = ANY($1::uuid[])`,
+          `SELECT mp.id, mp.first_name, mp.last_name, mp.avatar_url,
+                  EXISTS (
+                    SELECT 1
+                    FROM user_roles ur
+                    JOIN roles r ON r.id = ur.role_id
+                    WHERE ur.user_id = mp.id
+                      AND r.code IN ('admin', 'super_admin')
+                  ) AS is_admin
+           FROM member_profiles mp
+           WHERE mp.id = ANY($1::uuid[])`,
           [senderIds],
         )
       : Promise.resolve({ rows: [] }),
@@ -411,6 +419,7 @@ async function mapMessagesBatch(
       id: s.id,
       name: `${s.first_name} ${s.last_name}`.trim(),
       avatar: s.avatar_url,
+      isAdmin: Boolean(s.is_admin),
     });
   }
 

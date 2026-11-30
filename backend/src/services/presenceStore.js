@@ -9,15 +9,26 @@ const { env } = require('../config/env');
 
 let redis = null;
 let redisReady = false;
-const memory = new Map(); // key -> Set(deviceId)
+const MEMORY_TTL_MS = 120_000;
+/** key -> Map(deviceId -> lastSeenMs) */
+const memory = new Map();
 
 function key(conversationId, userId) {
   return `chat:viewing:${conversationId}:${userId}`;
 }
 
 function memoryGet(k) {
-  if (!memory.has(k)) memory.set(k, new Set());
+  if (!memory.has(k)) memory.set(k, new Map());
   return memory.get(k);
+}
+
+function pruneMemoryEntry(k, now = Date.now()) {
+  const map = memory.get(k);
+  if (!map) return;
+  for (const [deviceId, lastSeen] of map) {
+    if (now - lastSeen > MEMORY_TTL_MS) map.delete(deviceId);
+  }
+  if (map.size === 0) memory.delete(k);
 }
 
 async function initPresenceStore() {
@@ -69,10 +80,10 @@ async function setViewing(conversationId, userId, deviceId, viewing) {
     return;
   }
 
-  const set = memoryGet(k);
-  if (viewing) set.add(deviceId);
-  else set.delete(deviceId);
-  if (set.size === 0) memory.delete(k);
+  const map = memoryGet(k);
+  if (viewing) map.set(deviceId, Date.now());
+  else map.delete(deviceId);
+  if (map.size === 0) memory.delete(k);
 }
 
 /**
@@ -88,8 +99,9 @@ async function isUserViewing(conversationId, userId) {
     return n > 0;
   }
 
-  const set = memory.get(k);
-  return Boolean(set && set.size > 0);
+  pruneMemoryEntry(k);
+  const map = memory.get(k);
+  return Boolean(map && map.size > 0);
 }
 
 /**
@@ -103,7 +115,8 @@ async function touchViewing(conversationId, userId, deviceId) {
     if (isMember) await redis.expire(k, 120);
     return;
   }
-  // memory: no TTL; cleared explicitly on leave/disconnect
+  const map = memory.get(k);
+  if (map && map.has(deviceId)) map.set(deviceId, Date.now());
 }
 
 function getPresenceMode() {
