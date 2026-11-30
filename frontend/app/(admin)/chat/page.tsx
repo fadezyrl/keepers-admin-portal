@@ -57,10 +57,40 @@ export default function ChatModerationPage() {
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [nextBefore, setNextBefore] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const bottomRef = useRef<HTMLDivElement>(null);
+  const stickToBottomRef = useRef(true);
   const selectedRef = useRef<string | null>(null);
   const myId = user?.id || "";
 
   selectedRef.current = selected;
+
+  const scrollToBottom = useCallback((behavior: ScrollBehavior = "smooth") => {
+    stickToBottomRef.current = true;
+    const run = () => {
+      const el = listRef.current;
+      if (el) {
+        if (typeof el.scrollTo === "function") {
+          el.scrollTo({ top: el.scrollHeight, behavior });
+        } else {
+          el.scrollTop = el.scrollHeight;
+        }
+      }
+      bottomRef.current?.scrollIntoView({ block: "end", behavior });
+    };
+    // Double rAF + short delay so optimistic bubbles / media finish layout.
+    requestAnimationFrame(() => {
+      requestAnimationFrame(run);
+    });
+    window.setTimeout(run, 50);
+    window.setTimeout(run, 200);
+  }, []);
+
+  function onThreadScroll() {
+    const el = listRef.current;
+    if (!el) return;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    stickToBottomRef.current = distanceFromBottom < 120;
+  }
 
   const selectedItem = useMemo(
     () => items.find((i) => i.id === selected) || null,
@@ -88,16 +118,13 @@ export default function ChatModerationPage() {
       setMessages(itemsAsc);
       setNextBefore(data.nextBefore || null);
       await markConversationRead(id, itemsAsc[itemsAsc.length - 1]?.id).catch(() => undefined);
-      requestAnimationFrame(() => {
-        const el = listRef.current;
-        if (el) el.scrollTop = el.scrollHeight;
-      });
+      scrollToBottom("auto");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to load messages");
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [scrollToBottom]);
 
   const loadOlder = useCallback(async () => {
     if (!selected || !nextBefore || loadingOlder) return;
@@ -127,10 +154,9 @@ export default function ChatModerationPage() {
           if (message.conversationId === selectedRef.current) {
             setMessages((prev) => mergeMessages(prev, [message]));
             void markConversationRead(message.conversationId, message.id).catch(() => undefined);
-            requestAnimationFrame(() => {
-              const el = listRef.current;
-              if (el) el.scrollTop = el.scrollHeight;
-            });
+            if (stickToBottomRef.current) {
+              scrollToBottom("smooth");
+            }
           }
           void loadInbox();
         },
@@ -156,7 +182,14 @@ export default function ChatModerationPage() {
       cancelled = true;
       disconnectChatSocket();
     };
-  }, [token, loadInbox]);
+  }, [token, loadInbox, scrollToBottom]);
+
+  // Keep view pinned when the latest message changes and user is following the thread.
+  const lastMessageId = messages[messages.length - 1]?.id;
+  useEffect(() => {
+    if (!lastMessageId || !stickToBottomRef.current) return;
+    scrollToBottom("smooth");
+  }, [lastMessageId, scrollToBottom]);
 
   useEffect(() => {
     if (!selected) return;
@@ -279,7 +312,11 @@ export default function ChatModerationPage() {
             ) : null}
           </div>
 
-          <div ref={listRef} className="flex-1 space-y-3 overflow-auto p-4">
+          <div
+            ref={listRef}
+            className="flex-1 space-y-3 overflow-auto p-4"
+            onScroll={onThreadScroll}
+          >
             {!selected ? (
               <p className="text-sm text-[var(--keepers-muted)]">Select a conversation.</p>
             ) : null}
@@ -309,23 +346,24 @@ export default function ChatModerationPage() {
                 onDelete={m.deletedAt ? undefined : deleteMessage}
               />
             ))}
+            <div ref={bottomRef} aria-hidden className="h-px w-full shrink-0" />
           </div>
 
           {selected && !selectedItem?.isReadonly ? (
             <ChatComposer
               conversationId={selected}
               onOptimistic={(msg) => {
+                stickToBottomRef.current = true;
                 setMessages((prev) => mergeMessages(prev, [msg]));
-                requestAnimationFrame(() => {
-                  const el = listRef.current;
-                  if (el) el.scrollTop = el.scrollHeight;
-                });
+                scrollToBottom("smooth");
               }}
               onSent={(tempId, sent) => {
+                stickToBottomRef.current = true;
                 setMessages((prev) => {
                   const withoutTemp = prev.filter((m) => m.id !== tempId);
                   return mergeMessages(withoutTemp, [sent]);
                 });
+                scrollToBottom("smooth");
                 void loadInbox();
               }}
               onFailed={(tempId) => {

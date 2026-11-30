@@ -97,7 +97,11 @@ export async function apiRequest<T>(
     });
   } catch (err) {
     if (controller.signal.aborted) {
-      throw new ApiError("Request timed out or was cancelled", "TIMEOUT", 408);
+      throw new ApiError(
+        "API took too long to respond. If the backend is on Render free tier, it may be waking from sleep — wait ~30–60s and try again.",
+        "TIMEOUT",
+        408,
+      );
     }
     throw err;
   } finally {
@@ -191,6 +195,23 @@ export function uploadWithProgress<T>(
   });
 }
 
+/**
+ * Hit /health to wake a sleeping Render free-tier service before auth.
+ * Never throws — login should still be attempted even if wake fails.
+ */
+export async function wakeApiIfNeeded(timeoutMs = 90000): Promise<boolean> {
+  try {
+    await apiRequest<{ status?: string }>("/health", {
+      method: "GET",
+      auth: false,
+      timeoutMs,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export const api = {
   get: <T>(path: string, opts?: Omit<RequestOptions, "method" | "body">) =>
     apiRequest<T>(path, { ...opts, method: "GET" }),
@@ -203,6 +224,7 @@ export const api = {
   upload: <T>(path: string, formData: FormData, opts?: Omit<RequestOptions, "method" | "formData">) =>
     apiRequest<T>(path, { ...opts, method: "POST", formData }),
   uploadWithProgress,
+  wakeApiIfNeeded,
 };
 
 export function buildQuery(params: Record<string, string | number | boolean | undefined | null>) {

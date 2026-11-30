@@ -39,6 +39,10 @@ export default function LoginPage() {
     }
   }
 
+  const submitLabel = submitting
+    ? "Waking API / signing in…"
+    : "Enter portal";
+
   return (
     <div className="login-canvas">
       <section className="relative hidden overflow-hidden border-r border-white/10 md:flex md:flex-col md:justify-between">
@@ -109,7 +113,7 @@ export default function LoginPage() {
             {error ? <Alert tone="danger">{error}</Alert> : null}
 
             <button type="submit" className="btn btn-primary w-full" disabled={submitting}>
-              {submitting ? "Signing in…" : "Enter portal"}
+              {submitLabel}
             </button>
           </form>
         </div>

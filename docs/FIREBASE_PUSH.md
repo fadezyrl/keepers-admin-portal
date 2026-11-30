@@ -23,12 +23,29 @@ Applies `008_device_tokens_and_push.sql`.
 1. Firebase Console → Project settings → Service accounts → Generate new private key.
 2. Store the JSON **outside git** (e.g. `backend/secrets/firebase-service-account.json`).
 3. Set one of:
-   - `FIREBASE_SERVICE_ACCOUNT_PATH=./secrets/firebase-service-account.json`
+   - `FIREBASE_SERVICE_ACCOUNT_PATH=./secrets/firebase-service-account.json` (**local only**)
    - `FIREBASE_SERVICE_ACCOUNT_JSON=...`
-   - `FIREBASE_SERVICE_ACCOUNT_BASE64=...`
+   - `FIREBASE_SERVICE_ACCOUNT_BASE64=...` (**required on Render** — file paths do not exist there)
 4. `FIREBASE_PROJECT_ID=keepers-68d3e`
 
+### Render production
+
+Local `FIREBASE_SERVICE_ACCOUNT_PATH` will **not** work on Render. Without JSON/BASE64 env vars, every chat push is stored as `push_status=skipped` and no FCM is sent.
+
+```bash
+cd backend
+node scripts/print-firebase-base64.js
+```
+
+Paste the printed value into Render → Environment → `FIREBASE_SERVICE_ACCOUNT_BASE64`, keep `FIREBASE_PROJECT_ID=keepers-68d3e`, then **Manual Deploy**.
+
+Verify: `GET /api/health` should include `"firebaseReady": true`.
+
 Never put the service account in the mobile app or Admin Portal frontend env.
+
+### Device tokens
+
+Push also requires the phone to register an FCM token via `POST /api/content/notifications/devices/register`. If `device_tokens` is empty for the member, FCM cannot deliver even when Firebase Admin is ready (status becomes `none`). Open the app, allow notifications, confirm Metro/logcat shows `[push] FCM token registered with API`.
 
 ### 3. Android app
 

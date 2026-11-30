@@ -8,6 +8,10 @@ const dashboardRoutes = require('./dashboardRoutes');
 const eventRoutes = require('./eventRoutes');
 const chatRoutes = require('./chatRoutes');
 const progressionRoutes = require('./progressionRoutes');
+const {
+  isFirebaseReady,
+  getFirebaseInitError,
+} = require('../config/firebase');
 
 const router = express.Router();
 
@@ -18,6 +22,9 @@ router.get('/health', (_req, res) => {
       service: 'keepers-api',
       status: 'ok',
       time: new Date().toISOString(),
+      // Booleans/messages only — never expose service-account material.
+      firebaseReady: isFirebaseReady(),
+      firebaseError: getFirebaseInitError() || null,
     },
   });
 });

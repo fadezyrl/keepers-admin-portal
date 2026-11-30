@@ -169,6 +169,30 @@ async function isUserBlocked(blockerId, blockedUserId) {
   return Boolean(res.rows[0]);
 }
 
+async function userHasAdminRole(userId) {
+  if (!userId) return false;
+  const res = await query(
+    `SELECT 1
+     FROM user_roles ur
+     JOIN roles r ON r.id = ur.role_id
+     WHERE ur.user_id = $1
+       AND r.code IN ('admin', 'super_admin')
+     LIMIT 1`,
+    [userId],
+  );
+  return Boolean(res.rows[0]);
+}
+
+async function assertCanReportOrBlockUser(targetUserId) {
+  if (await userHasAdminRole(targetUserId)) {
+    throw new AppError(
+      403,
+      'FORBIDDEN',
+      'Admin accounts cannot be reported or blocked',
+    );
+  }
+}
+
 async function reportMessage(messageId, actor, { reason, details } = {}) {
   if (!actor?.id) throw new AppError(401, 'UNAUTHORIZED', 'Authentication required');
   const normalizedReason = normalizeReason(reason);
@@ -182,6 +206,9 @@ async function reportMessage(messageId, actor, { reason, details } = {}) {
 
   if (row.sender_id === actor.id) {
     throw new AppError(400, 'VALIDATION_ERROR', 'You cannot report your own message');
+  }
+  if (row.sender_id) {
+    await assertCanReportOrBlockUser(row.sender_id);
   }
 
   const existing = await query(
@@ -250,6 +277,7 @@ async function reportMember(reportedUserId, actor, payload = {}) {
   if (reportedUserId === actor.id) {
     throw new AppError(400, 'VALIDATION_ERROR', 'You cannot report yourself');
   }
+  await assertCanReportOrBlockUser(reportedUserId);
 
   const normalizedReason = normalizeReason(payload.reason);
   const normalizedDetails = normalizeDetails(payload.details);
@@ -343,6 +371,7 @@ async function blockUser(blockedUserId, actor, { reason } = {}) {
   if (blockedUserId === actor.id) {
     throw new AppError(400, 'VALIDATION_ERROR', 'You cannot block yourself');
   }
+  await assertCanReportOrBlockUser(blockedUserId);
 
   const profile = await query(
     `SELECT id FROM member_profiles
@@ -684,5 +713,6 @@ module.exports = {
   isUserBlocked,
   normalizeReason,
   normalizeDetails,
+  userHasAdminRole,
   REPORT_REASONS,
 };

@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { api, ApiError, getStoredToken, setStoredToken } from "./api";
+import { api, ApiError, getStoredToken, setStoredToken, wakeApiIfNeeded } from "./api";
 import type { AdminUser, AuthSession } from "./types";
 
 const USER_KEY = "keepers_admin_user";
@@ -106,10 +106,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(
     async (email: string, password: string) => {
+      // Render free tier can take >30s to wake; prime /health first, then login with a long timeout.
+      await wakeApiIfNeeded(90000);
       const data = await api.post<LoginResult>(
         "/auth/login",
         { email, password },
-        { auth: false },
+        { auth: false, timeoutMs: 90000 },
       );
 
       if (data.accessBlocked || !data.session?.access_token) {

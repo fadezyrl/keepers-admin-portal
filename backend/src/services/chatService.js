@@ -987,7 +987,14 @@ async function getConversation(conversationId, actor) {
   const trip = await getTripChatContext(conversation.trip_id);
   const participants = await query(
     `SELECT cp.user_id, cp.role_in_chat, cp.is_active,
-            mp.first_name, mp.last_name, mp.avatar_url
+            mp.first_name, mp.last_name, mp.avatar_url,
+            EXISTS (
+              SELECT 1
+              FROM user_roles ur
+              JOIN roles r ON r.id = ur.role_id
+              WHERE ur.user_id = cp.user_id
+                AND r.code IN ('admin', 'super_admin')
+            ) AS is_admin
      FROM conversation_participants cp
      JOIN member_profiles mp ON mp.id = cp.user_id
      WHERE cp.conversation_id = $1 AND cp.is_active = TRUE
@@ -1035,6 +1042,7 @@ async function getConversation(conversationId, actor) {
       name: `${p.first_name} ${p.last_name}`.trim(),
       avatar: p.avatar_url,
       roleInChat: p.role_in_chat,
+      isAdmin: Boolean(p.is_admin),
     })),
   };
 }

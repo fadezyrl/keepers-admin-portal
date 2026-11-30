@@ -52,6 +52,7 @@ describe('chatModerationService', () => {
       actions: [],
       profiles: new Map(),
       participants: [],
+      adminIds: new Set(),
     };
 
     require.cache[dbPath] = {
@@ -65,6 +66,16 @@ describe('chatModerationService', () => {
           if (text.includes('FROM messages WHERE id')) {
             const row = state.messages.get(params[0]);
             return { rows: row ? [row] : [] };
+          }
+
+          if (
+            text.includes('FROM user_roles ur') &&
+            text.includes("'admin'") &&
+            text.includes("'super_admin'")
+          ) {
+            return {
+              rows: state.adminIds.has(params[0]) ? [{ ok: 1 }] : [],
+            };
           }
 
           if (
@@ -578,6 +589,39 @@ describe('chatModerationService', () => {
   it('forbids non-moderators from listing reports', async () => {
     await assert.rejects(
       () => service.listReports(makeActor(), {}),
+      (err) => err.status === 403,
+    );
+  });
+
+  it('forbids reporting or blocking admin accounts', async () => {
+    const actor = makeActor();
+    state.adminIds.add('33333333-3333-3333-3333-333333333333');
+
+    await assert.rejects(
+      () =>
+        service.reportMessage(
+          '55555555-5555-5555-5555-555555555555',
+          actor,
+          { reason: 'spam' },
+        ),
+      (err) => err.status === 403 && err.code === 'FORBIDDEN',
+    );
+    await assert.rejects(
+      () =>
+        service.reportMember(
+          '33333333-3333-3333-3333-333333333333',
+          actor,
+          { reason: 'harassment' },
+        ),
+      (err) => err.status === 403,
+    );
+    await assert.rejects(
+      () =>
+        service.blockUser(
+          '33333333-3333-3333-3333-333333333333',
+          actor,
+          {},
+        ),
       (err) => err.status === 403,
     );
   });
