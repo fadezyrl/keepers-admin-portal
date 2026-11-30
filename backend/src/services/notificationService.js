@@ -139,6 +139,8 @@ async function deliverPush(notificationRow) {
           priority: 'high',
           notification: {
             channelId: 'keepers_default',
+            icon: 'ic_stat_notification',
+            color: '#111110',
           },
         },
         apns: {
