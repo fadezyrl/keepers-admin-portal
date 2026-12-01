@@ -142,9 +142,9 @@ export default function TripsPage() {
       cell: (t) => t.category || "—",
     },
     {
-      key: "difficulty",
-      header: "Difficulty",
-      cell: (t) => t.difficulty || "—",
+      key: "requiredMembership",
+      header: "Required level",
+      cell: (t) => t.requiredMembership || t.requiredMembershipCode || "—",
     },
     {
       key: "actions",

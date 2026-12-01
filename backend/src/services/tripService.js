@@ -313,6 +313,7 @@ async function getTripRow(id) {
     `SELECT t.*,
             ml.code AS required_membership_code,
             ml.name AS required_membership_name,
+            ml.display_name AS required_membership_display_name,
             ml.rank AS required_membership_rank
      FROM trips t
      LEFT JOIN membership_levels ml ON ml.id = t.required_membership_level_id
@@ -382,6 +383,7 @@ async function listTrips({
     `SELECT t.*,
             ml.code AS required_membership_code,
             ml.name AS required_membership_name,
+            ml.display_name AS required_membership_display_name,
             ml.rank AS required_membership_rank
      FROM trips t
      LEFT JOIN membership_levels ml ON ml.id = t.required_membership_level_id
@@ -416,15 +418,10 @@ async function createTrip(payload, actor, req) {
     throw new AppError(403, 'FORBIDDEN', 'Cannot create trips');
   }
 
-  let requiredLevelId = null;
-  if (payload.requiredMembership || payload.requiredMembershipCode) {
-    const { resolveLevelCode } = require('./progressionLevels');
-    const code = resolveLevelCode(
-      payload.requiredMembershipCode || payload.requiredMembership || 'junior_1',
-    );
-    const level = await query(`SELECT id FROM membership_levels WHERE code = $1`, [code]);
-    requiredLevelId = level.rows[0]?.id || null;
-  }
+  const requiredLevel = await resolveRequiredLevel(payload);
+  const requiredLevelId = requiredLevel.id;
+  const difficulty =
+    payload.difficulty || difficultyFromRankGroup(requiredLevel.rank_group);
 
   const status = payload.publish ? 'published' : payload.status || 'draft';
   const organizerId = payload.organizerId || actor.id;
@@ -456,7 +453,7 @@ async function createTrip(payload, actor, req) {
       payload.meetingPoint || null,
       payload.date,
       tripTime,
-      payload.difficulty || 'Moderate',
+      difficulty,
       tripType,
       category,
       requiredLevelId,
@@ -525,13 +522,13 @@ async function updateTrip(id, payload, actor, req) {
   }
 
   let requiredLevelId = existing.required_membership_level_id;
+  let nextDifficulty = payload.difficulty ?? null;
   if (payload.requiredMembership || payload.requiredMembershipCode) {
-    const { resolveLevelCode } = require('./progressionLevels');
-    const code = resolveLevelCode(
-      payload.requiredMembershipCode || payload.requiredMembership,
-    );
-    const level = await query(`SELECT id FROM membership_levels WHERE code = $1`, [code]);
-    requiredLevelId = level.rows[0]?.id || null;
+    const requiredLevel = await resolveRequiredLevel(payload);
+    requiredLevelId = requiredLevel.id;
+    if (nextDifficulty == null) {
+      nextDifficulty = difficultyFromRankGroup(requiredLevel.rank_group);
+    }
   }
 
   if (payload.maxParticipants != null) {
@@ -595,7 +592,7 @@ async function updateTrip(id, payload, actor, req) {
       payload.meetingPoint ?? null,
       payload.date ?? null,
       payload.time ?? null,
-      payload.difficulty ?? null,
+      nextDifficulty,
       nextTripType,
       nextCategory,
       requiredLevelId,
@@ -999,6 +996,42 @@ function membershipMeets(userRank, requiredRank) {
   return (userRank ?? 0) >= (requiredRank ?? 0);
 }
 
+/** Keepers UI uses driving levels; DB still stores a coarse difficulty enum. */
+function difficultyFromRankGroup(rankGroup) {
+  switch (String(rankGroup || '').toLowerCase()) {
+    case 'junior':
+      return 'Easy';
+    case 'intermediate':
+    case 'intermediate_plus':
+      return 'Moderate';
+    case 'advanced':
+      return 'Advanced';
+    case 'advanced_plus':
+    case 'pre_marshall':
+    case 'marshall':
+      return 'Expert';
+    default:
+      return 'Moderate';
+  }
+}
+
+async function resolveRequiredLevel(payload) {
+  const { resolveLevelCode } = require('./progressionLevels');
+  const token =
+    payload.requiredMembershipCode ||
+    payload.requiredMembership ||
+    null;
+  const code = resolveLevelCode(token) || 'junior_1';
+  const level = await query(
+    `SELECT id, code, rank_group FROM membership_levels WHERE code = $1`,
+    [code],
+  );
+  if (!level.rows[0]) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Invalid required driving level');
+  }
+  return level.rows[0];
+}
+
 async function getBoolSetting(key, fallback = false) {
   const res = await query(`SELECT value FROM app_settings WHERE key = $1`, [key]);
   if (!res.rows[0]) return fallback;
@@ -1063,7 +1096,7 @@ async function joinTrip(tripId, user, req) {
       throw new AppError(
         403,
         'INELIGIBLE_MEMBERSHIP',
-        `Requires ${trip.required_membership_name || 'higher'} membership or above`,
+        `Requires ${trip.required_membership_name || 'higher'} driving level or above`,
       );
     }
 
@@ -1371,6 +1404,7 @@ async function listMyOrganizedTrips(actor, { status, page = 1, limit = 50 } = {}
     `SELECT t.*,
             ml.code AS required_membership_code,
             ml.name AS required_membership_name,
+            ml.display_name AS required_membership_display_name,
             ml.rank AS required_membership_rank
      FROM trips t
      LEFT JOIN membership_levels ml ON ml.id = t.required_membership_level_id
@@ -1529,6 +1563,7 @@ async function listMyAssignedTrips(actor, { status, page = 1, limit = 50 } = {})
     `SELECT t.*,
             ml.code AS required_membership_code,
             ml.name AS required_membership_name,
+            ml.display_name AS required_membership_display_name,
             ml.rank AS required_membership_rank
      FROM trip_pre_marshall_assignments a
      JOIN trips t ON t.id = a.trip_id

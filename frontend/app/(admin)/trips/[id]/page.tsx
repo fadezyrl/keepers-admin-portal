@@ -8,7 +8,7 @@ import { api, ApiError } from "@/lib/api";
 import { useAdminQuery } from "@/lib/useAdminQuery";
 import { queryKeys, stale } from "@/lib/queryKeys";
 import { afterTripMutation } from "@/lib/invalidate";
-import type { Member, Paginated, Trip } from "@/lib/types";
+import type { Member, Paginated, ProgressionLevel, Trip } from "@/lib/types";
 import { formatDate } from "@/lib/format";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Alert } from "@/components/ui/Alert";
@@ -16,6 +16,15 @@ import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/ui/StateBlock
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { TRIP_CATEGORIES } from "@/lib/tripCategories";
 import { mapsSearchUrl, parseMapsUrl } from "@/lib/mapsLinks";
+
+type ProgressionHierarchy = {
+  levels: ProgressionLevel[];
+  groups: Array<{
+    code: string;
+    label: string;
+    levels: ProgressionLevel[];
+  }>;
+};
 
 function TripDetailInner() {
   const params = useParams<{ id: string }>();
@@ -26,6 +35,12 @@ function TripDetailInner() {
     (signal) => api.get<Trip>(`/trips/${id}`, { signal }),
     { staleTime: stale.operational },
   );
+  const levelsQuery = useAdminQuery(
+    queryKeys.progression.levels(),
+    (signal) => api.get<ProgressionHierarchy>("/progression/levels", { signal }),
+    { staleTime: stale.settings },
+  );
+  const levelGroups = levelsQuery.data?.groups || [];
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState("");
@@ -196,6 +211,11 @@ function TripDetailInner() {
         destination: String(fd.get("destination") || data.destination),
         meetingPoint: String(fd.get("meetingPoint") || ""),
         category: String(fd.get("category") || data.category || "Trips & Events"),
+        requiredMembershipCode: String(
+          fd.get("requiredMembershipCode") ||
+            data.requiredMembershipCode ||
+            "junior_1",
+        ),
         instructions: String(fd.get("instructions") || ""),
         coverImage: coverImage.trim() || String(fd.get("coverImage") || data.coverImage || "") || undefined,
         location: {
@@ -355,6 +375,35 @@ function TripDetailInner() {
                   </option>
                 ))}
               </select>
+            </label>
+            <label className="block">
+              <span className="mb-2 block text-[0.68rem] tracking-[0.14em] uppercase text-[var(--keepers-muted)]">
+                Required driving level
+              </span>
+              <select
+                className="admin-select"
+                name="requiredMembershipCode"
+                defaultValue={data.requiredMembershipCode || "junior_1"}
+              >
+                {levelGroups.length === 0 ? (
+                  <option value={data.requiredMembershipCode || "junior_1"}>
+                    {data.requiredMembership || data.requiredMembershipCode || "Junior 1"}
+                  </option>
+                ) : (
+                  levelGroups.map((group) => (
+                    <optgroup key={group.code} label={group.label}>
+                      {group.levels.map((level) => (
+                        <option key={level.code} value={level.code}>
+                          {level.displayName || level.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))
+                )}
+              </select>
+              <p className="m-0 mt-1 text-xs text-[var(--keepers-muted)]">
+                Members at this level or higher can join.
+              </p>
             </label>
             <label className="block">
               <span className="mb-2 block text-[0.68rem] tracking-[0.14em] uppercase text-[var(--keepers-muted)]">

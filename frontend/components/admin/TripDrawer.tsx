@@ -8,7 +8,7 @@ import { useAdminQuery } from "@/lib/useAdminQuery";
 import { queryKeys, stale } from "@/lib/queryKeys";
 import { afterTripMutation } from "@/lib/invalidate";
 import { formatDate } from "@/lib/format";
-import type { Trip } from "@/lib/types";
+import type { ProgressionLevel, Trip } from "@/lib/types";
 import { useToast } from "@/lib/toast";
 import { Drawer } from "@/components/ui/Drawer";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -17,6 +17,15 @@ import { FormField } from "@/components/ui/FormField";
 import { MediaPicker } from "@/components/ui/MediaPicker";
 import { TRIP_CATEGORIES } from "@/lib/tripCategories";
 import { parseMapsUrl } from "@/lib/mapsLinks";
+
+type ProgressionHierarchy = {
+  levels: ProgressionLevel[];
+  groups: Array<{
+    code: string;
+    label: string;
+    levels: ProgressionLevel[];
+  }>;
+};
 
 const emptyForm = {
   title: "",
@@ -27,7 +36,7 @@ const emptyForm = {
   meetingPoint: "",
   locationLabel: "",
   mapsLink: "",
-  difficulty: "Moderate",
+  requiredMembershipCode: "junior_1",
   category: "Trips & Events",
   maxParticipants: "20",
   coverImage: "",
@@ -46,6 +55,12 @@ export function TripCreateDrawer({
   const toast = useToast();
   const [form, setForm] = useState(emptyForm);
   const [busy, setBusy] = useState(false);
+  const levelsQuery = useAdminQuery(
+    queryKeys.progression.levels(),
+    (signal) => api.get<ProgressionHierarchy>("/progression/levels", { signal }),
+    { staleTime: stale.settings, enabled: open },
+  );
+  const levelGroups = levelsQuery.data?.groups || [];
 
   useEffect(() => {
     if (open) setForm(emptyForm);
@@ -63,7 +78,7 @@ export function TripCreateDrawer({
         time: form.time || undefined,
         description: form.description || undefined,
         meetingPoint: form.meetingPoint || undefined,
-        difficulty: form.difficulty,
+        requiredMembershipCode: form.requiredMembershipCode,
         category: form.category,
         maxParticipants: Number(form.maxParticipants) || 20,
         coverImage: form.coverImage.trim() || undefined,
@@ -139,17 +154,32 @@ export function TripCreateDrawer({
             onChange={(e) => setForm({ ...form, time: e.target.value })}
           />
         </FormField>
-        <FormField label="Difficulty">
+        <FormField label="Required driving level">
           <select
             className="admin-select"
-            value={form.difficulty}
-            onChange={(e) => setForm({ ...form, difficulty: e.target.value })}
+            required
+            value={form.requiredMembershipCode}
+            onChange={(e) =>
+              setForm({ ...form, requiredMembershipCode: e.target.value })
+            }
           >
-            <option>Easy</option>
-            <option>Moderate</option>
-            <option>Advanced</option>
-            <option>Expert</option>
+            {levelGroups.length === 0 ? (
+              <option value="junior_1">Junior 1</option>
+            ) : (
+              levelGroups.map((group) => (
+                <optgroup key={group.code} label={group.label}>
+                  {group.levels.map((level) => (
+                    <option key={level.code} value={level.code}>
+                      {level.displayName || level.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ))
+            )}
           </select>
+          <p className="m-0 mt-1 text-xs text-[var(--keepers-muted)]">
+            Members at this level or higher can join.
+          </p>
         </FormField>
         <FormField label="Category">
           <select
@@ -247,6 +277,7 @@ export function TripQuickDrawer({
     mapsLink: "",
     description: "",
     category: "Trips & Events",
+    requiredMembershipCode: "junior_1",
     coverImage: "",
   });
   const hydratedFor = useRef<string | null>(null);
@@ -257,6 +288,12 @@ export function TripQuickDrawer({
     (signal) => api.get<Trip>(`/trips/${tripId}`, { signal }),
     { staleTime: stale.operational, enabled: active },
   );
+  const levelsQuery = useAdminQuery(
+    queryKeys.progression.levels(),
+    (signal) => api.get<ProgressionHierarchy>("/progression/levels", { signal }),
+    { staleTime: stale.settings, enabled: active },
+  );
+  const levelGroups = levelsQuery.data?.groups || [];
   const setData = query.setData;
 
   // Previous-data placeholders must not leak another trip into the drawer.
@@ -282,6 +319,7 @@ export function TripQuickDrawer({
           : "",
       description: data.description || "",
       category: data.category || "Trips & Events",
+      requiredMembershipCode: data.requiredMembershipCode || "junior_1",
       coverImage: data.coverImage || "",
     });
   }, [data, active]);
@@ -319,6 +357,7 @@ export function TripQuickDrawer({
         meetingPoint: edit.meetingPoint || "",
         description: edit.description || "",
         category: edit.category,
+        requiredMembershipCode: edit.requiredMembershipCode,
         coverImage: edit.coverImage.trim() || undefined,
         location: {
           label:
@@ -453,7 +492,7 @@ export function TripQuickDrawer({
                 placeholder="Paste Google Maps link"
               />
             </FormField>
-            <FormField label="Category" className="sm:col-span-2">
+            <FormField label="Category">
               <select
                 className="admin-select"
                 value={edit.category}
@@ -464,6 +503,31 @@ export function TripQuickDrawer({
                     {c}
                   </option>
                 ))}
+              </select>
+            </FormField>
+            <FormField label="Required driving level">
+              <select
+                className="admin-select"
+                value={edit.requiredMembershipCode}
+                onChange={(e) =>
+                  setEdit({ ...edit, requiredMembershipCode: e.target.value })
+                }
+              >
+                {levelGroups.length === 0 ? (
+                  <option value={edit.requiredMembershipCode}>
+                    {data.requiredMembership || edit.requiredMembershipCode}
+                  </option>
+                ) : (
+                  levelGroups.map((group) => (
+                    <optgroup key={group.code} label={group.label}>
+                      {group.levels.map((level) => (
+                        <option key={level.code} value={level.code}>
+                          {level.displayName || level.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))
+                )}
               </select>
             </FormField>
             <FormField label="Description" className="sm:col-span-2">
