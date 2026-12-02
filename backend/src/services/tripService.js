@@ -18,11 +18,31 @@ const {
   loadChecklistsByRegistrationIds,
 } = require('./vehicleReadinessService');
 const chatService = require('./chatService');
+const convoyService = require('./convoyService');
+const {
+  resolveAttendanceStatus,
+  attendedFromStatus,
+  labelForStatus,
+} = require('./attendanceStatus');
 const {
   TRIP_CATEGORIES,
   assertTripCategory,
   inferCategoryFromLegacy,
 } = require('../constants/tripCategories');
+
+async function syncConvoyAfterRegistration(tripId, userId, status) {
+  try {
+    await convoyService.onRegistrationStatusChange(tripId, userId, status);
+  } catch (err) {
+    console.warn(
+      '[convoy] registration sync failed',
+      tripId,
+      userId,
+      status,
+      err instanceof Error ? err.message : err,
+    );
+  }
+}
 
 async function syncChatAfterRegistrationChange(tripId, userId, status) {
   try {
@@ -128,11 +148,18 @@ async function mapTrip(row, { userId = null, actor = null } = {}) {
             tr.id AS registration_id,
             tr.status AS registration_status,
             tr.registered_at,
+            ta.id AS attendance_id,
+            ta.attended,
+            ta.attendance_status,
+            ta.marked_at AS attendance_marked_at,
+            ta.notes AS attendance_notes,
             (SELECT manufacturer || ' ' || model FROM vehicles v
              WHERE v.user_id = mp.id AND v.deleted_at IS NULL
              ORDER BY is_primary DESC LIMIT 1) AS vehicle
      FROM trip_registrations tr
      JOIN member_profiles mp ON mp.id = tr.user_id
+     LEFT JOIN trip_attendance ta
+       ON ta.trip_id = tr.trip_id AND ta.user_id = tr.user_id
      WHERE tr.trip_id = $1 AND tr.status = ANY($2::text[])
      ORDER BY
        CASE tr.status
@@ -236,6 +263,7 @@ async function mapTrip(row, { userId = null, actor = null } = {}) {
       const readinessChecklist = showManagedParticipants
         ? readinessByReg.get(p.registration_id) || []
         : undefined;
+      const attendanceStatus = p.attendance_status || null;
       return {
         id: p.id,
         name: `${p.first_name} ${p.last_name}`.trim(),
@@ -244,6 +272,17 @@ async function mapTrip(row, { userId = null, actor = null } = {}) {
         registrationId: p.registration_id,
         registrationStatus: p.registration_status,
         registeredAt: p.registered_at,
+        attendanceId: p.attendance_id || null,
+        attended: p.attended == null ? null : Boolean(p.attended),
+        attendanceStatus,
+        attendanceStatusLabel: attendanceStatus
+          ? labelForStatus(attendanceStatus)
+          : null,
+        attendanceMarkedAt: p.attendance_marked_at || null,
+        // Attendance notes are operational — only managers/organizers see them.
+        attendanceNotes: showManagedParticipants
+          ? p.attendance_notes || null
+          : null,
         ...(readinessChecklist ? { readinessChecklist } : {}),
       };
     }),
@@ -506,6 +545,16 @@ async function createTrip(payload, actor, req) {
     req,
   });
 
+  try {
+    await convoyService.syncConvoyForTrip(tripId);
+  } catch (err) {
+    console.warn(
+      '[convoy] init on create failed',
+      tripId,
+      err instanceof Error ? err.message : err,
+    );
+  }
+
   cachePresets.trip('trip.create');
   return getTrip(tripId, actor.id, actor);
 }
@@ -560,6 +609,12 @@ async function updateTrip(id, payload, actor, req) {
   }
   const nextTripType =
     payload.tripType ?? (nextCategory != null ? nextCategory : null);
+
+  const previousOrganizerId = existing.organizer_id;
+  const nextOrganizerId =
+    payload.organizerId !== undefined && payload.organizerId !== null
+      ? payload.organizerId
+      : previousOrganizerId;
 
   await query(
     `UPDATE trips SET
@@ -619,6 +674,22 @@ async function updateTrip(id, payload, actor, req) {
   if (Array.isArray(payload.videos)) {
     for (const url of payload.videos) {
       await addTripMedia(id, { url, mediaType: 'video' }, actor);
+    }
+  }
+
+  if (String(previousOrganizerId || '') !== String(nextOrganizerId || '')) {
+    try {
+      await convoyService.onOrganizerChanged(
+        id,
+        previousOrganizerId,
+        nextOrganizerId,
+      );
+    } catch (err) {
+      console.warn(
+        '[convoy] organizer sync failed',
+        id,
+        err instanceof Error ? err.message : err,
+      );
     }
   }
 
@@ -1209,6 +1280,7 @@ async function joinTrip(tripId, user, req) {
   }
 
   await syncChatAfterRegistrationChange(tripId, user.id, status);
+  await syncConvoyAfterRegistration(tripId, user.id, status);
   return getTrip(tripId, user.id);
 }
 
@@ -1315,30 +1387,59 @@ async function cancelRegistration(tripId, user, req) {
   });
 
   await syncChatAfterRegistrationChange(tripId, user.id, 'cancelled');
+  await syncConvoyAfterRegistration(tripId, user.id, 'cancelled');
   if (promoted?.userId) {
     await syncChatAfterRegistrationChange(tripId, promoted.userId, 'registered');
+    await syncConvoyAfterRegistration(tripId, promoted.userId, 'registered');
   }
 
   return getTrip(tripId, user.id);
 }
 
-async function markAttendance(tripId, { userId, attended = true, notes }, actor, req) {
+function assertCanMarkAttendance(trip, actor) {
   if (!hasPermission(actor, 'attendance.mark')) {
     throw new AppError(403, 'FORBIDDEN', 'Cannot mark attendance');
   }
-
-  const trip = await getTripRow(tripId);
-  if (!trip) throw new AppError(404, 'NOT_FOUND', 'Trip not found');
-
   const canManageAll = hasPermission(actor, 'trips.manage');
   const isOrganizer = trip.organizer_id === actor.id;
   const canManageOwn = hasPermission(actor, 'trips.manage_own') && isOrganizer;
-
   // Only admins (trips.manage) or the drive organizer with manage_own may mark attendance.
-  // Holding attendance.mark alone (e.g. legacy Pre-Marshall grants) is not enough.
   if (!canManageAll && !canManageOwn) {
     throw new AppError(403, 'FORBIDDEN', 'Not authorized for this trip');
   }
+}
+
+function mapAttendanceRow(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    tripId: row.trip_id,
+    userId: row.user_id,
+    registrationId: row.registration_id,
+    attendanceStatus: row.attendance_status,
+    attendanceStatusLabel: labelForStatus(row.attendance_status),
+    attended: Boolean(row.attended),
+    notes: row.notes || null,
+    markedBy: row.marked_by,
+    markedAt: row.marked_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+async function markAttendance(tripId, payload, actor, req) {
+  const trip = await getTripRow(tripId);
+  if (!trip) throw new AppError(404, 'NOT_FOUND', 'Trip not found');
+  assertCanMarkAttendance(trip, actor);
+
+  const userId = payload.userId;
+  if (!userId) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'userId is required');
+  }
+
+  const attendanceStatus = resolveAttendanceStatus(payload);
+  const attended = attendedFromStatus(attendanceStatus);
+  const notes = payload.notes != null ? String(payload.notes) : null;
+  const reason = payload.reason != null ? String(payload.reason) : null;
 
   const reg = await query(
     `SELECT id FROM trip_registrations WHERE trip_id = $1 AND user_id = $2 AND status = 'registered'`,
@@ -1352,30 +1453,191 @@ async function markAttendance(tripId, { userId, attended = true, notes }, actor,
     );
   }
 
+  const previous = await query(
+    `SELECT * FROM trip_attendance WHERE trip_id = $1 AND user_id = $2`,
+    [tripId, userId],
+  );
+  const prev = previous.rows[0] || null;
+
   const result = await query(
-    `INSERT INTO trip_attendance (trip_id, user_id, registration_id, attended, marked_by, notes)
-     VALUES ($1,$2,$3,$4,$5,$6)
+    `INSERT INTO trip_attendance (
+       trip_id, user_id, registration_id, attended, attendance_status, marked_by, notes
+     )
+     VALUES ($1,$2,$3,$4,$5,$6,$7)
      ON CONFLICT (trip_id, user_id) DO UPDATE SET
        attended = EXCLUDED.attended,
+       attendance_status = EXCLUDED.attendance_status,
        marked_by = EXCLUDED.marked_by,
-       notes = EXCLUDED.notes,
+       notes = COALESCE(EXCLUDED.notes, trip_attendance.notes),
        marked_at = NOW(),
        updated_at = NOW()
      RETURNING *`,
-    [tripId, userId, reg.rows[0].id, attended, actor.id, notes || null],
+    [
+      tripId,
+      userId,
+      reg.rows[0].id,
+      attended,
+      attendanceStatus,
+      actor.id,
+      notes,
+    ],
   );
+
+  const row = result.rows[0];
+  const statusChanged =
+    !prev ||
+    prev.attendance_status !== row.attendance_status ||
+    Boolean(prev.attended) !== Boolean(row.attended) ||
+    (notes != null && (prev.notes || null) !== (row.notes || null));
+
+  if (statusChanged) {
+    await query(
+      `INSERT INTO trip_attendance_history (
+         attendance_id, trip_id, user_id, changed_by,
+         previous_status, new_status, previous_attended, new_attended,
+         previous_notes, new_notes, reason
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+      [
+        row.id,
+        tripId,
+        userId,
+        actor.id,
+        prev?.attendance_status || null,
+        row.attendance_status,
+        prev ? Boolean(prev.attended) : null,
+        Boolean(row.attended),
+        prev?.notes || null,
+        row.notes || null,
+        reason,
+      ],
+    );
+  }
 
   await writeAudit({
     actorId: actor.id,
     action: 'trip.attendance',
     entityType: 'trip_attendance',
-    entityId: result.rows[0].id,
-    metadata: { tripId, userId, attended },
+    entityId: row.id,
+    metadata: {
+      tripId,
+      userId,
+      attended: row.attended,
+      attendanceStatus: row.attendance_status,
+    },
     req,
   });
 
-  // completed_trips synced by DB trigger
-  return result.rows[0];
+  // completed_trips synced by DB trigger via attended boolean
+  return mapAttendanceRow(row);
+}
+
+async function markAttendanceBulk(tripId, payload, actor, req) {
+  const trip = await getTripRow(tripId);
+  if (!trip) throw new AppError(404, 'NOT_FOUND', 'Trip not found');
+  assertCanMarkAttendance(trip, actor);
+
+  const items = Array.isArray(payload?.items)
+    ? payload.items
+    : Array.isArray(payload?.userIds)
+      ? payload.userIds.map((id) => ({
+          userId: id,
+          attendanceStatus: payload.attendanceStatus,
+          notes: payload.notes,
+        }))
+      : null;
+
+  if (!items || items.length === 0) {
+    throw new AppError(
+      400,
+      'VALIDATION_ERROR',
+      'Provide items[] or userIds[] with attendanceStatus',
+    );
+  }
+  if (items.length > 100) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Bulk attendance limited to 100 members');
+  }
+
+  const results = [];
+  for (const item of items) {
+    const marked = await markAttendance(
+      tripId,
+      {
+        userId: item.userId,
+        attendanceStatus: item.attendanceStatus ?? payload.attendanceStatus,
+        attended: item.attended,
+        notes: item.notes ?? payload.notes,
+        reason: item.reason ?? payload.reason ?? 'bulk_mark',
+      },
+      actor,
+      req,
+    );
+    results.push(marked);
+  }
+
+  return { items: results, count: results.length };
+}
+
+async function listAttendanceHistory(tripId, actor, { userId = null, limit = 50 } = {}) {
+  const trip = await getTripRow(tripId);
+  if (!trip) throw new AppError(404, 'NOT_FOUND', 'Trip not found');
+
+  const canView =
+    hasPermission(actor, 'trips.manage') ||
+    hasPermission(actor, 'registrations.manage') ||
+    (hasPermission(actor, 'trips.manage_own') && trip.organizer_id === actor.id) ||
+    trip.organizer_id === actor.id;
+  if (!canView) {
+    throw new AppError(403, 'FORBIDDEN', 'Not authorized to view attendance history');
+  }
+
+  const params = [tripId];
+  let userFilter = '';
+  if (userId) {
+    params.push(userId);
+    userFilter = `AND h.user_id = $${params.length}`;
+  }
+  params.push(Math.min(Math.max(Number(limit) || 50, 1), 200));
+
+  const result = await query(
+    `SELECT h.*,
+            mp.first_name, mp.last_name,
+            changer.first_name AS changer_first_name,
+            changer.last_name AS changer_last_name
+     FROM trip_attendance_history h
+     JOIN member_profiles mp ON mp.id = h.user_id
+     LEFT JOIN member_profiles changer ON changer.id = h.changed_by
+     WHERE h.trip_id = $1
+       ${userFilter}
+     ORDER BY h.created_at DESC
+     LIMIT $${params.length}`,
+    params,
+  );
+
+  return {
+    items: result.rows.map((r) => ({
+      id: r.id,
+      attendanceId: r.attendance_id,
+      tripId: r.trip_id,
+      userId: r.user_id,
+      memberName: `${r.first_name || ''} ${r.last_name || ''}`.trim(),
+      previousStatus: r.previous_status,
+      newStatus: r.new_status,
+      previousStatusLabel: r.previous_status
+        ? labelForStatus(r.previous_status)
+        : null,
+      newStatusLabel: labelForStatus(r.new_status),
+      previousAttended: r.previous_attended,
+      newAttended: r.new_attended,
+      previousNotes: r.previous_notes,
+      newNotes: r.new_notes,
+      reason: r.reason,
+      changedBy: r.changed_by,
+      changedByName:
+        `${r.changer_first_name || ''} ${r.changer_last_name || ''}`.trim() ||
+        null,
+      createdAt: r.created_at,
+    })),
+  };
 }
 
 async function calendar({ from, to, userId, includeDrafts = false }) {
@@ -1610,6 +1872,8 @@ module.exports = {
   joinTrip,
   cancelRegistration,
   markAttendance,
+  markAttendanceBulk,
+  listAttendanceHistory,
   listRegistrations,
   reviewRegistration,
   calendar,
@@ -1844,8 +2108,10 @@ async function reviewRegistration(registrationId, payload, actor, req) {
   }
 
   await syncChatAfterRegistrationChange(row.trip_id, row.user_id, nextStatus);
+  await syncConvoyAfterRegistration(row.trip_id, row.user_id, nextStatus);
   if (promoted?.user_id) {
     await syncChatAfterRegistrationChange(row.trip_id, promoted.user_id, 'registered');
+    await syncConvoyAfterRegistration(row.trip_id, promoted.user_id, 'registered');
   }
 
   cachePresets.registration('registration.review');

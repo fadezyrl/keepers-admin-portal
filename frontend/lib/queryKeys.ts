@@ -38,6 +38,11 @@ export const queryKeys = {
     upgrades: (status?: string) => ["ratings", "upgrades", status || "all"] as const,
     criteria: () => ["ratings", "criteria"] as const,
   },
+  reviews: {
+    all: ["reviews"] as const,
+    trip: (status?: string) => ["reviews", "trip", status || "all"] as const,
+    marshall: (status?: string) => ["reviews", "marshall", status || "all"] as const,
+  },
   progression: {
     all: ["progression"] as const,
     dashboard: () => ["progression", "dashboard"] as const,

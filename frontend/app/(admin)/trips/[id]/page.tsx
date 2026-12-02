@@ -9,13 +9,19 @@ import { useAdminQuery } from "@/lib/useAdminQuery";
 import { queryKeys, stale } from "@/lib/queryKeys";
 import { afterTripMutation } from "@/lib/invalidate";
 import type { Member, Paginated, ProgressionLevel, Trip } from "@/lib/types";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Alert } from "@/components/ui/Alert";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/ui/StateBlock";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { TRIP_CATEGORIES } from "@/lib/tripCategories";
 import { mapsSearchUrl, parseMapsUrl } from "@/lib/mapsLinks";
+import { TripConvoyPanel } from "@/components/admin/TripConvoyPanel";
+import {
+  ATTENDANCE_STATUSES,
+  labelForAttendanceStatus,
+  type AttendanceStatus,
+} from "@/lib/attendanceStatus";
 
 type ProgressionHierarchy = {
   levels: ProgressionLevel[];
@@ -51,6 +57,25 @@ function TripDetailInner() {
   const [preMarshallNotes, setPreMarshallNotes] = useState("");
   const [confirmPermanent, setConfirmPermanent] = useState("");
   const [deletingPermanent, setDeletingPermanent] = useState(false);
+  const [attendanceDraft, setAttendanceDraft] = useState<Record<string, AttendanceStatus>>(
+    {},
+  );
+  const attendanceHistory = useAdminQuery(
+    ["trips", id, "attendance-history"],
+    (signal) =>
+      api.get<{
+        items: Array<{
+          id: string;
+          memberName: string;
+          previousStatusLabel?: string | null;
+          newStatusLabel: string;
+          changedByName?: string | null;
+          createdAt: string;
+          reason?: string | null;
+        }>;
+      }>(`/trips/${id}/attendance/history?limit=30`, { signal }),
+    { staleTime: stale.operational, enabled: Boolean(id) },
+  );
   const assignments = useAdminQuery(
     ["trips", id, "pre-marshalls"],
     (signal) =>
@@ -181,13 +206,21 @@ function TripDetailInner() {
     }
   }
 
-  async function markAttendance(userId: string, attended: boolean) {
+  async function markAttendance(userId: string, status: AttendanceStatus) {
     setBusy(true);
     setMessage(null);
     try {
-      await api.post(`/trips/${id}/attendance`, { userId, attended });
-      setMessage(attended ? "Attendance marked" : "Marked not attended");
-      await afterTripMutation(queryClient);
+      await api.post(`/trips/${id}/attendance`, {
+        userId,
+        attendanceStatus: status,
+      });
+      setMessage(`Marked ${labelForAttendanceStatus(status)}`);
+      await Promise.all([
+        afterTripMutation(queryClient),
+        queryClient.invalidateQueries({
+          queryKey: ["trips", id, "attendance-history"],
+        }),
+      ]);
     } catch (err) {
       setMessage(err instanceof ApiError ? err.message : "Failed to record attendance");
     } finally {
@@ -666,6 +699,16 @@ function TripDetailInner() {
 
           <section className="panel">
             <div className="border-b border-[var(--keepers-line)] px-5 py-4">
+              <h2 className="font-display m-0 text-2xl">Convoy</h2>
+              <p className="mt-1 mb-0 text-sm text-[var(--keepers-muted)]">
+                Leader, Support and ordered driver lineup for this drive
+              </p>
+            </div>
+            <TripConvoyPanel tripId={id} onMessage={setMessage} />
+          </section>
+
+          <section className="panel">
+            <div className="border-b border-[var(--keepers-line)] px-5 py-4">
               <h2 className="font-display m-0 text-2xl">Participants</h2>
               <p className="mt-1 mb-0 text-sm text-[var(--keepers-muted)]">
                 Registrations for this trip
@@ -713,14 +756,87 @@ function TripDetailInner() {
                         </div>
                       ) : null}
                     </div>
-                    <button
-                      type="button"
-                      className="btn btn-secondary shrink-0"
-                      disabled={busy}
-                      onClick={() => markAttendance(p.id, true)}
-                    >
-                      Attended
-                    </button>
+                    {p.registrationStatus === "registered" ? (
+                      <div className="flex shrink-0 flex-col gap-2 sm:items-end">
+                        <div className="text-sm text-[var(--keepers-muted)]">
+                          {p.attendanceStatus
+                            ? labelForAttendanceStatus(p.attendanceStatus)
+                            : "Not marked"}
+                        </div>
+                        <select
+                          className="admin-input"
+                          value={
+                            attendanceDraft[p.id] ||
+                            (p.attendanceStatus as AttendanceStatus) ||
+                            "on_time"
+                          }
+                          disabled={busy}
+                          onChange={(e) =>
+                            setAttendanceDraft((prev) => ({
+                              ...prev,
+                              [p.id]: e.target.value as AttendanceStatus,
+                            }))
+                          }
+                        >
+                          {ATTENDANCE_STATUSES.map((status) => (
+                            <option key={status} value={status}>
+                              {labelForAttendanceStatus(status)}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          disabled={busy}
+                          onClick={() =>
+                            void markAttendance(
+                              p.id,
+                              attendanceDraft[p.id] ||
+                                (p.attendanceStatus as AttendanceStatus) ||
+                                "on_time",
+                            )
+                          }
+                        >
+                          Save attendance
+                        </button>
+                      </div>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className="panel">
+            <div className="border-b border-[var(--keepers-line)] px-5 py-4">
+              <h2 className="font-display m-0 text-2xl">Attendance audit</h2>
+              <p className="mt-1 mb-0 text-sm text-[var(--keepers-muted)]">
+                Who changed attendance status and when
+              </p>
+            </div>
+            {attendanceHistory.loading ? <LoadingBlock /> : null}
+            {attendanceHistory.error ? (
+              <ErrorBlock message={attendanceHistory.error} />
+            ) : null}
+            {!attendanceHistory.loading &&
+            (attendanceHistory.data?.items || []).length === 0 ? (
+              <EmptyBlock
+                title="No attendance changes yet"
+                description="Corrections and first marks appear here with actor and timestamp."
+              />
+            ) : (
+              <ul className="m-0 list-none divide-y divide-[var(--keepers-line)] p-0">
+                {(attendanceHistory.data?.items || []).map((item) => (
+                  <li key={item.id} className="px-5 py-3 text-sm">
+                    <div className="font-medium">{item.memberName}</div>
+                    <div className="mt-1 text-[var(--keepers-muted)]">
+                      {item.previousStatusLabel || "—"} → {item.newStatusLabel}
+                      {item.changedByName ? ` · by ${item.changedByName}` : ""}
+                    </div>
+                    <div className="mt-1 text-[0.75rem] text-[var(--keepers-muted)]">
+                      {formatDateTime(item.createdAt)}
+                      {item.reason ? ` · ${item.reason}` : ""}
+                    </div>
                   </li>
                 ))}
               </ul>

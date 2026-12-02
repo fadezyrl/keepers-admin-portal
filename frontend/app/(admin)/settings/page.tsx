@@ -176,6 +176,19 @@ export default function SettingsPage() {
       ),
     },
     {
+      key: "dimension",
+      header: "Dimension",
+      cell: (c) => (
+        <span className="text-sm text-[var(--keepers-muted)]">
+          {c.dimension === "driving_skills"
+            ? "Driving Skills"
+            : c.dimension === "respect_behaviour"
+              ? "Respect & Behaviour"
+              : "—"}
+        </span>
+      ),
+    },
+    {
       key: "range",
       header: "Range",
       cell: (c) => (

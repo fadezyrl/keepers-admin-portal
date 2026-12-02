@@ -18,6 +18,7 @@ const NAV_GROUPS = [
       { href: "/progression", label: "Driver Progression" },
       { href: "/roles", label: "Role management" },
       { href: "/ratings", label: "Ratings" },
+      { href: "/reviews", label: "Reviews" },
     ],
   },
   {

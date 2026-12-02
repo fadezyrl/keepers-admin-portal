@@ -1,6 +1,11 @@
 const { query } = require('../config/db');
 const { AppError } = require('../utils/AppError');
 const { formatLevel, RANK_GROUP_LABELS } = require('./progressionLevels');
+const {
+  labelForStatus,
+  computePunctualityPercentage,
+} = require('./attendanceStatus');
+const { buildReputation } = require('./reputationDimensions');
 
 const TREND_LIMIT = 8;
 
@@ -68,6 +73,46 @@ async function getStats(userId) {
          ) AS attended_drives,
          (
            SELECT COUNT(*)::INT
+           FROM trip_attendance ta
+           JOIN trips t ON t.id = ta.trip_id
+           WHERE ta.user_id = $1
+             AND ta.attendance_status = 'early'
+             AND t.deleted_at IS NULL
+         ) AS early_count,
+         (
+           SELECT COUNT(*)::INT
+           FROM trip_attendance ta
+           JOIN trips t ON t.id = ta.trip_id
+           WHERE ta.user_id = $1
+             AND ta.attendance_status = 'on_time'
+             AND t.deleted_at IS NULL
+         ) AS on_time_count,
+         (
+           SELECT COUNT(*)::INT
+           FROM trip_attendance ta
+           JOIN trips t ON t.id = ta.trip_id
+           WHERE ta.user_id = $1
+             AND ta.attendance_status = 'late'
+             AND t.deleted_at IS NULL
+         ) AS late_count,
+         (
+           SELECT COUNT(*)::INT
+           FROM trip_attendance ta
+           JOIN trips t ON t.id = ta.trip_id
+           WHERE ta.user_id = $1
+             AND ta.attendance_status = 'absent'
+             AND t.deleted_at IS NULL
+         ) AS absent_count,
+         (
+           SELECT COUNT(*)::INT
+           FROM trip_attendance ta
+           JOIN trips t ON t.id = ta.trip_id
+           WHERE ta.user_id = $1
+             AND ta.attendance_status = 'excused'
+             AND t.deleted_at IS NULL
+         ) AS excused_count,
+         (
+           SELECT COUNT(*)::INT
            FROM trip_ratings tr
            WHERE tr.member_id = $1
          ) AS ratings_received,
@@ -80,7 +125,7 @@ async function getStats(userId) {
       [userId],
     ),
     query(
-      `SELECT rc.id, rc.code, rc.name, rc.display_order,
+      `SELECT rc.id, rc.code, rc.name, rc.display_order, rc.dimension,
               AVG(member_scores.score)::float AS average,
               COUNT(member_scores.score)::INT AS sample_size
        FROM rating_criteria rc
@@ -91,7 +136,7 @@ async function getStats(userId) {
          WHERE tr.member_id = $1
        ) member_scores ON member_scores.criterion_id = rc.id
        WHERE rc.is_active = TRUE
-       GROUP BY rc.id, rc.code, rc.name, rc.display_order
+       GROUP BY rc.id, rc.code, rc.name, rc.display_order, rc.dimension
        ORDER BY rc.display_order ASC, rc.name ASC`,
       [userId],
     ),
@@ -107,7 +152,7 @@ async function getStats(userId) {
       [userId, TREND_LIMIT],
     ),
     query(
-      `SELECT id, code, name, description, min_score, max_score, display_order
+      `SELECT id, code, name, description, min_score, max_score, display_order, dimension
        FROM rating_criteria
        WHERE is_active = TRUE
        ORDER BY display_order ASC, name ASC`,
@@ -115,18 +160,41 @@ async function getStats(userId) {
   ]);
 
   const row = counts.rows[0] || {};
+  const punctuality = {
+    early: Number(row.early_count || 0),
+    onTime: Number(row.on_time_count || 0),
+    late: Number(row.late_count || 0),
+    absent: Number(row.absent_count || 0),
+    excused: Number(row.excused_count || 0),
+  };
+  punctuality.percentage = computePunctualityPercentage(punctuality);
+  punctuality.markedTotal =
+    punctuality.early +
+    punctuality.onTime +
+    punctuality.late +
+    punctuality.absent +
+    punctuality.excused;
+
+  const categoryAverages = categoryAvg.rows.map((c) => ({
+    criterionId: c.id,
+    id: c.id,
+    code: c.code,
+    name: c.name,
+    dimension: c.dimension || null,
+    average: c.sample_size > 0 ? round1(c.average) : null,
+    sampleSize: Number(c.sample_size || 0),
+  }));
+
+  const reputation = buildReputation({ categoryAverages, punctuality });
+
   return {
     completedTrips: Number(row.completed_trips || 0),
     attendedDrives: Number(row.attended_drives || 0),
     ratingsReceived: Number(row.ratings_received || 0),
     overallAverage: round1(row.overall_average),
-    categoryAverages: categoryAvg.rows.map((c) => ({
-      criterionId: c.id,
-      code: c.code,
-      name: c.name,
-      average: c.sample_size > 0 ? round1(c.average) : null,
-      sampleSize: Number(c.sample_size || 0),
-    })),
+    punctuality,
+    reputation,
+    categoryAverages,
     ratingTrend: trend.rows
       .map((t) => ({
         tripId: t.trip_id,
@@ -144,6 +212,7 @@ async function getStats(userId) {
       minScore: c.min_score,
       maxScore: c.max_score,
       displayOrder: c.display_order,
+      dimension: c.dimension || null,
     })),
   };
 }
@@ -334,7 +403,12 @@ async function getUpgradeState(userId, profile, levels, stats) {
 
 async function getMyProgress(userId) {
   const profile = await getMemberProfile(userId);
-  const [levels, stats] = await Promise.all([getLevels(), getStats(userId)]);
+  const celebrationService = require('./celebrationService');
+  const [levels, stats, achievements] = await Promise.all([
+    getLevels(),
+    getStats(userId),
+    celebrationService.listMyAchievements(userId).catch(() => ({ items: [] })),
+  ]);
   const progression = await getUpgradeState(userId, profile, levels, stats);
 
   return {
@@ -350,6 +424,7 @@ async function getMyProgress(userId) {
       attendedDrives: stats.attendedDrives,
       ratingsReceived: stats.ratingsReceived,
       overallAverage: stats.overallAverage,
+      punctuality: stats.punctuality,
     },
     performance: {
       overallAverage: stats.overallAverage,
@@ -357,7 +432,11 @@ async function getMyProgress(userId) {
       categoryAverages: stats.categoryAverages,
       ratingTrend: stats.ratingTrend,
       criteria: stats.criteria,
+      punctuality: stats.punctuality,
+      reputation: stats.reputation,
     },
+    reputation: stats.reputation,
+    achievements: achievements.items || [],
     progression,
     levels: levels.map((l) => formatLevel(l)),
     rankGroups: Object.keys(RANK_GROUP_LABELS).map((code) => ({
@@ -378,7 +457,15 @@ function buildHistoryFilter(filter, params) {
       clauses.push(`t.status = 'completed'`);
     }
   } else if (f === 'absent') {
-    clauses.push(`att.attended = FALSE`);
+    clauses.push(`att.attendance_status = 'absent'`);
+  } else if (f === 'excused') {
+    clauses.push(`att.attendance_status = 'excused'`);
+  } else if (f === 'late') {
+    clauses.push(`att.attendance_status = 'late'`);
+  } else if (f === 'early') {
+    clauses.push(`att.attendance_status = 'early'`);
+  } else if (f === 'on_time' || f === 'ontime') {
+    clauses.push(`att.attendance_status = 'on_time'`);
   } else if (f === 'cancelled') {
     clauses.push(`reg.status = 'cancelled'`);
   } else if (f === 'upcoming') {
@@ -417,6 +504,7 @@ async function getMyTrips(userId, { filter = 'all', page = 1, limit = 20 } = {})
             org.last_name AS organizer_last_name,
             reg.status AS registration_status,
             att.attended AS attended,
+            att.attendance_status AS attendance_punctuality,
             att.marked_at AS attendance_marked_at,
             tr.id AS rating_id,
             tr.overall_score AS rating_overall,
@@ -455,7 +543,9 @@ async function getMyTrips(userId, { filter = 'all', page = 1, limit = 20 } = {})
 
   const items = res.rows.map((row) => {
     let attendanceStatus = 'registered';
-    if (row.attended === true) attendanceStatus = 'attended';
+    if (row.attendance_punctuality) {
+      attendanceStatus = row.attendance_punctuality;
+    } else if (row.attended === true) attendanceStatus = 'attended';
     else if (row.attended === false) attendanceStatus = 'absent';
     else if (row.registration_status === 'cancelled') attendanceStatus = 'cancelled';
     else if (row.registration_status === 'waitlist') attendanceStatus = 'waitlist';
@@ -479,6 +569,9 @@ async function getMyTrips(userId, { filter = 'all', page = 1, limit = 20 } = {})
       organizerName: `${row.organizer_first_name || ''} ${row.organizer_last_name || ''}`.trim() || null,
       registrationStatus: row.registration_status || null,
       attendanceStatus,
+      attendanceStatusLabel: row.attendance_punctuality
+        ? labelForStatus(row.attendance_punctuality)
+        : null,
       attended: row.attended,
       membershipAtTime: row.membership_at_time || null,
       rating: row.rating_id
@@ -510,7 +603,8 @@ async function getMyTripPerformance(userId, tripId) {
             org.first_name AS organizer_first_name,
             org.last_name AS organizer_last_name,
             reg.status AS registration_status,
-            att.attended, att.marked_at, att.notes AS attendance_notes
+            att.attended, att.attendance_status, att.marked_at,
+            att.notes AS attendance_notes
      FROM trips t
      LEFT JOIN member_profiles org ON org.id = t.organizer_id
      LEFT JOIN trip_registrations reg
@@ -534,6 +628,7 @@ async function getMyTripPerformance(userId, tripId) {
                  'criterionId', rs.criterion_id,
                  'code', rc.code,
                  'name', rc.name,
+                 'dimension', rc.dimension,
                  'score', rs.score,
                  'minScore', rc.min_score,
                  'maxScore', rc.max_score
@@ -568,12 +663,17 @@ async function getMyTripPerformance(userId, tripId) {
       organizerName: `${trip.organizer_first_name || ''} ${trip.organizer_last_name || ''}`.trim() || null,
     },
     attendance: {
-      status:
-        trip.attended === true
+      status: trip.attendance_status
+        ? trip.attendance_status
+        : trip.attended === true
           ? 'attended'
           : trip.attended === false
             ? 'absent'
             : trip.registration_status || 'unknown',
+      statusLabel: trip.attendance_status
+        ? labelForStatus(trip.attendance_status)
+        : null,
+      attendanceStatus: trip.attendance_status || null,
       attended: trip.attended,
       markedAt: trip.marked_at,
       notes: trip.attendance_notes || null,
@@ -591,6 +691,7 @@ async function getMyTripPerformance(userId, tripId) {
             criterionId: s.criterionId,
             code: s.code,
             name: s.name,
+            dimension: s.dimension || null,
             score: Number(s.score),
             minScore: s.minScore,
             maxScore: s.maxScore,

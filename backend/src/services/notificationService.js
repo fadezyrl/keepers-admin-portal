@@ -52,6 +52,10 @@ function buildPushData(notificationRow) {
   if (data.tripId) payload.tripId = String(data.tripId);
   if (data.status) payload.status = String(data.status);
   if (data.upgradeRequestId) payload.upgradeRequestId = String(data.upgradeRequestId);
+  if (data.celebrationId) payload.celebrationId = String(data.celebrationId);
+  if (data.rolePromotionRequestId) {
+    payload.rolePromotionRequestId = String(data.rolePromotionRequestId);
+  }
   if (data.announcementId) payload.announcementId = String(data.announcementId);
   if (data.memberId) payload.memberId = String(data.memberId);
   if (data.screen) payload.screen = String(data.screen);

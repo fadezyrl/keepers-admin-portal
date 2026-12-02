@@ -61,6 +61,43 @@ export type Member = {
   createdAt?: string;
 };
 
+export type MemberReputation = {
+  drivingSkills?: {
+    label?: string;
+    average?: number | null;
+    sampleSize?: number;
+    criteria?: Array<{
+      code?: string;
+      name?: string;
+      average?: number | null;
+      sampleSize?: number;
+    }>;
+  } | null;
+  respectBehaviour?: {
+    label?: string;
+    average?: number | null;
+    sampleSize?: number;
+    criteria?: Array<{
+      code?: string;
+      name?: string;
+      average?: number | null;
+      sampleSize?: number;
+    }>;
+  } | null;
+  attendancePunctuality?: {
+    label?: string;
+    percentage?: number | null;
+    sampleSize?: number;
+    breakdown?: {
+      early?: number;
+      onTime?: number;
+      late?: number;
+      absent?: number;
+      excused?: number;
+    };
+  } | null;
+};
+
 export type MemberDetail = Member & {
   gender?: string | null;
   bio?: string | null;
@@ -74,6 +111,31 @@ export type MemberDetail = Member & {
     relationship?: string | null;
   }>;
   privacy?: { showVehicle?: boolean; showSocial?: boolean };
+  ratings?: {
+    ratingsReceived?: number;
+    overallAverage?: number | null;
+    categoryAverages?: Array<{
+      criterionId?: string;
+      code?: string;
+      name?: string;
+      average?: number | null;
+      sampleSize?: number;
+    }>;
+  };
+  reputation?: MemberReputation | null;
+  attendance?: {
+    total?: number;
+    completedTrips?: number;
+    punctuality?: {
+      early?: number;
+      onTime?: number;
+      late?: number;
+      absent?: number;
+      excused?: number;
+      percentage?: number | null;
+      markedTotal?: number;
+    } | null;
+  };
   completedTripHistory?: Array<{
     id: string;
     title: string;
@@ -139,6 +201,11 @@ export type Trip = {
     avatar?: string | null;
     vehicle?: string | null;
     registrationStatus: string;
+    attended?: boolean | null;
+    attendanceStatus?: string | null;
+    attendanceStatusLabel?: string | null;
+    attendanceMarkedAt?: string | null;
+    attendanceNotes?: string | null;
     readinessChecklist?: Array<{
       id: string;
       code: string;
@@ -230,6 +297,7 @@ export type RatingCriterion = {
   max_score: number;
   display_order?: number;
   is_active?: boolean;
+  dimension?: "driving_skills" | "respect_behaviour" | string | null;
 };
 
 export type RatingRow = {

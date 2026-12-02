@@ -128,6 +128,113 @@ router.get(
 );
 
 router.get(
+  '/:id/convoy',
+  asyncHandler(async (req, res) => {
+    const convoyService = require('../services/convoyService');
+    const data = await convoyService.getConvoy(req.params.id, req.user);
+    return ok(res, data);
+  }),
+);
+
+router.get(
+  '/:id/reviews/eligibility',
+  asyncHandler(async (req, res) => {
+    const reviewService = require('../services/reviewService');
+    const data = await reviewService.getReviewEligibility(req.params.id, req.user);
+    return ok(res, data);
+  }),
+);
+
+router.get(
+  '/:id/reviews/summary',
+  asyncHandler(async (req, res) => {
+    const reviewService = require('../services/reviewService');
+    const data = await reviewService.getTripReviewSummary(req.params.id);
+    return ok(res, data);
+  }),
+);
+
+router.get(
+  '/:id/reviews',
+  asyncHandler(async (req, res) => {
+    const reviewService = require('../services/reviewService');
+    const data = await reviewService.listTripReviews(req.params.id, req.user, {
+      page: Number(req.query.page || 1),
+      limit: Number(req.query.limit || 20),
+    });
+    return ok(res, data);
+  }),
+);
+
+router.post(
+  '/:id/reviews',
+  asyncHandler(async (req, res) => {
+    const reviewService = require('../services/reviewService');
+    const data = await reviewService.createTripReview(
+      req.params.id,
+      req.body,
+      req.user,
+      req,
+    );
+    return created(res, data, 'Trip review submitted');
+  }),
+);
+
+router.get(
+  '/:id/marshall-reviews/summary',
+  asyncHandler(async (req, res) => {
+    const reviewService = require('../services/reviewService');
+    const data = await reviewService.getMarshallReviewSummaryForTrip(req.params.id);
+    return ok(res, data);
+  }),
+);
+
+router.get(
+  '/:id/marshall-reviews',
+  asyncHandler(async (req, res) => {
+    const reviewService = require('../services/reviewService');
+    const data = await reviewService.listMarshallReviewsForTrip(
+      req.params.id,
+      req.user,
+      {
+        page: Number(req.query.page || 1),
+        limit: Number(req.query.limit || 20),
+      },
+    );
+    return ok(res, data);
+  }),
+);
+
+router.post(
+  '/:id/marshall-reviews',
+  asyncHandler(async (req, res) => {
+    const reviewService = require('../services/reviewService');
+    const data = await reviewService.createMarshallReview(
+      req.params.id,
+      req.body,
+      req.user,
+      req,
+    );
+    return created(res, data, 'Marshall review submitted');
+  }),
+);
+
+router.put(
+  '/:id/convoy',
+  requirePermission('trips.manage', 'trips.manage_own', 'trips.create'),
+  asyncHandler(async (req, res) => {
+    const convoyService = require('../services/convoyService');
+    const data = await convoyService.putConvoy(
+      req.params.id,
+      req.body,
+      req.user,
+      req,
+    );
+    return ok(res, data, 'Convoy updated');
+  }),
+);
+
+router.get(
   '/:id',
   asyncHandler(async (req, res) => {
     const data = await tripService.getTrip(req.params.id, req.user.id, req.user);
@@ -233,15 +340,41 @@ router.post(
   asyncHandler(async (req, res) => {
     const data = await tripService.markAttendance(
       req.params.id,
-      {
-        userId: req.body.userId,
-        attended: req.body.attended !== false,
-        notes: req.body.notes,
-      },
+      req.body,
       req.user,
       req,
     );
     return ok(res, data, 'Attendance recorded');
+  }),
+);
+
+router.post(
+  '/:id/attendance/bulk',
+  requirePermission('attendance.mark'),
+  asyncHandler(async (req, res) => {
+    const data = await tripService.markAttendanceBulk(
+      req.params.id,
+      req.body,
+      req.user,
+      req,
+    );
+    return ok(res, data, 'Attendance recorded');
+  }),
+);
+
+router.get(
+  '/:id/attendance/history',
+  requirePermission('attendance.mark', 'trips.manage', 'trips.manage_own', 'registrations.manage'),
+  asyncHandler(async (req, res) => {
+    const data = await tripService.listAttendanceHistory(
+      req.params.id,
+      req.user,
+      {
+        userId: req.query.userId || null,
+        limit: Number(req.query.limit || 50),
+      },
+    );
+    return ok(res, data);
   }),
 );
 

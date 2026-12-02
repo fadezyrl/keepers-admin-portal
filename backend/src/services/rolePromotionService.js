@@ -176,6 +176,25 @@ async function reviewRolePromotionRequest(id, { decision, reviewNotes }, actor, 
 
   const roleLabel =
     row.requested_role_code === 'marshall' ? 'Marshall' : 'Pre-Marshall';
+  const previousLabel =
+    row.current_role_code === 'marshall'
+      ? 'Marshall'
+      : row.current_role_code === 'pre_marshall'
+        ? 'Pre-Marshall'
+        : 'Member';
+
+  let celebration = null;
+  if (decision === 'approved') {
+    const celebrationService = require('./celebrationService');
+    celebration = await celebrationService.awardRolePromotionReward({
+      userId: row.member_id,
+      rolePromotionRequestId: id,
+      previousLabel,
+      previousCode: row.current_role_code,
+      newLabel: roleLabel,
+      newCode: row.requested_role_code,
+    });
+  }
 
   await createNotification({
     userId: row.member_id,
@@ -192,7 +211,10 @@ async function reviewRolePromotionRequest(id, { decision, reviewNotes }, actor, 
       rolePromotionRequestId: id,
       decision,
       requestedRole: row.requested_role_code,
-      screen: 'keepers://progress',
+      celebrationId: celebration?.id || null,
+      screen: celebration?.id
+        ? `keepers://celebration/${celebration.id}`
+        : 'keepers://progress',
     },
     idempotencyKey: `role_promo.review.member:${id}:${decision}`,
   });

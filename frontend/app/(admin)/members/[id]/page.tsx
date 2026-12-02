@@ -14,6 +14,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { Alert } from "@/components/ui/Alert";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/ui/StateBlock";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { ReputationPanel } from "@/components/members/ReputationPanel";
 
 function MemberDetailInner() {
   const params = useParams<{ id: string }>();
@@ -152,6 +153,10 @@ function MemberDetailInner() {
               {data.bio}
             </p>
           ) : null}
+
+          <div className="mt-8 border-t border-[var(--keepers-line)] pt-6">
+            <ReputationPanel reputation={data.reputation} embedded />
+          </div>
 
           <div className="mt-8">
             <h3 className="font-display m-0 text-xl">Trip history</h3>

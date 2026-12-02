@@ -261,6 +261,11 @@ async function getMemberProgressionDetail(actor, memberId) {
     ),
   ]);
 
+  const celebrationService = require('./celebrationService');
+  const celebrations = await celebrationService.listCelebrationsForMemberAdmin(
+    memberId,
+  );
+
   return {
     ...progress,
     rolePromotionRequests: rolePromos.rows.map((r) => ({
@@ -282,6 +287,7 @@ async function getMemberProgressionDetail(actor, memberId) {
       recommendationNotes: u.recommendation_notes,
       createdAt: u.created_at,
     })),
+    celebrations: celebrations.items,
   };
 }
 

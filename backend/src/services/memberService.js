@@ -259,10 +259,26 @@ async function getMemberById(id, viewer) {
     [id],
   );
 
-  const [stats, progression] = await Promise.all([
+  const celebrationService = require('./celebrationService');
+  const [stats, progression, marshallReviews, achievements] = await Promise.all([
     getStats(id),
     getMembershipProgressionCounts(id),
+    query(
+      `SELECT
+         COUNT(*)::int AS review_count,
+         ROUND(AVG(overall_score)::numeric, 1) AS average_score,
+         ROUND(AVG(leadership)::numeric, 1) AS leadership,
+         ROUND(AVG(communication)::numeric, 1) AS communication,
+         ROUND(AVG(safety_management)::numeric, 1) AS safety_management,
+         ROUND(AVG(driving_guidance)::numeric, 1) AS driving_guidance,
+         ROUND(AVG(overall_performance)::numeric, 1) AS overall_performance
+       FROM marshall_reviews
+       WHERE marshall_id = $1 AND status = 'published'`,
+      [id],
+    ).catch(() => ({ rows: [{}] })),
+    celebrationService.listAchievementsForMember(id).catch(() => ({ items: [] })),
   ]);
+  const mr = marshallReviews.rows[0] || {};
 
   const rawVehicle = showVehicle ? vehicle.rows[0] || null : null;
   const rawVehicles = showVehicle ? vehicle.rows : [];
@@ -280,7 +296,7 @@ async function getMemberById(id, viewer) {
     bio: mp.bio,
     avatar: mp.avatar_url,
     status: mp.deleted_at ? 'deleted' : mp.status,
-    completedTrips: mp.completed_trips,
+    completedTrips: stats.completedTrips,
     membership: membershipLabel(mp),
     membershipCode: mp.membership_code,
     membershipRank: mp.membership_rank,
@@ -298,9 +314,26 @@ async function getMemberById(id, viewer) {
       overallAverage: stats.overallAverage,
       categoryAverages: stats.categoryAverages,
     },
+    reputation: stats.reputation || null,
+    marshallReviews: {
+      reviewCount: Number(mr.review_count || 0),
+      averageScore: mr.average_score == null ? null : Number(mr.average_score),
+      dimensions: {
+        leadership: mr.leadership == null ? null : Number(mr.leadership),
+        communication: mr.communication == null ? null : Number(mr.communication),
+        safetyManagement:
+          mr.safety_management == null ? null : Number(mr.safety_management),
+        drivingGuidance:
+          mr.driving_guidance == null ? null : Number(mr.driving_guidance),
+        overallPerformance:
+          mr.overall_performance == null ? null : Number(mr.overall_performance),
+      },
+    },
+    achievements: achievements.items || [],
     attendance: {
       total: stats.attendedDrives,
       completedTrips: stats.completedTrips,
+      punctuality: stats.punctuality || null,
     },
     progressionHistory: {
       junior: progression.levels.junior,

@@ -34,12 +34,15 @@ router.get(
   '/',
   requirePermission('ratings.create', 'upgrades.review', 'dashboard.read'),
   asyncHandler(async (req, res) => {
-    const data = await ratingService.listRatings({
-      tripId: req.query.tripId,
-      memberId: req.query.memberId,
-      page: Number(req.query.page || 1),
-      limit: Number(req.query.limit || 20),
-    });
+    const data = await ratingService.listRatings(
+      {
+        tripId: req.query.tripId,
+        memberId: req.query.memberId,
+        page: Number(req.query.page || 1),
+        limit: Number(req.query.limit || 20),
+      },
+      req.user,
+    );
     return ok(res, data);
   }),
 );
@@ -98,7 +101,7 @@ router.get(
   '/:id',
   requirePermission('ratings.create', 'upgrades.review', 'trips.manage', 'dashboard.read'),
   asyncHandler(async (req, res) => {
-    const data = await ratingService.getRatingDetail(req.params.id);
+    const data = await ratingService.getRatingDetail(req.params.id, req.user);
     return ok(res, data);
   }),
 );

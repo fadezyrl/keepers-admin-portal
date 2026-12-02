@@ -51,6 +51,23 @@ Adds:
 - `trip_registration_readiness_items` per-registration snapshots (`selected`, `label_snapshot`)
 - Seeds 7 standard optional pre-trip vehicle checks (join allows 0–N selections)
 
+## 015_trip_convoy_positions.sql
+
+Adds:
+
+- `trip_convoy_positions` (leader / support / driver lineup per trip)
+- Unique member per trip, one leader, at most one support, unique driver positions
+- Backfill from organizer + registered participants (skips trips that already have convoy rows)
+
+## 016_attendance_punctuality.sql
+
+Adds:
+
+- `trip_attendance.attendance_status` (`early` | `on_time` | `late` | `absent` | `excused`)
+- Trigger syncing `attended` from status (excused/absent → false for completed_trips)
+- Backfill: true → `on_time`, false → `absent`
+- `trip_attendance_history` correction audit trail
+
 ## Verify
 
 ```bash

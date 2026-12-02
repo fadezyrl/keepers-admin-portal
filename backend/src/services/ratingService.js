@@ -12,12 +12,20 @@ const {
 
 async function listCriteria({ includeInactive = false } = {}) {
   const res = await query(
-    `SELECT * FROM rating_criteria
+    `SELECT id, code, name, description, min_score, max_score,
+            display_order, is_active, dimension, created_at, updated_at
+     FROM rating_criteria
      WHERE ($1::boolean OR is_active = TRUE)
      ORDER BY display_order, name`,
     [includeInactive],
   );
-  return res.rows;
+  return res.rows.map((row) => ({
+    ...row,
+    minScore: row.min_score,
+    maxScore: row.max_score,
+    displayOrder: row.display_order,
+    isActive: row.is_active,
+  }));
 }
 
 async function upsertCriterion(payload, actor, req) {
@@ -33,8 +41,10 @@ async function upsertCriterion(payload, actor, req) {
          min_score = COALESCE($3, min_score),
          max_score = COALESCE($4, max_score),
          display_order = COALESCE($5, display_order),
-         is_active = COALESCE($6, is_active)
-       WHERE id = $7 RETURNING *`,
+         is_active = COALESCE($6, is_active),
+         dimension = COALESCE($7, dimension),
+         updated_at = NOW()
+       WHERE id = $8 RETURNING *`,
       [
         payload.name ?? null,
         payload.description ?? null,
@@ -42,6 +52,7 @@ async function upsertCriterion(payload, actor, req) {
         payload.maxScore ?? null,
         payload.displayOrder ?? null,
         payload.isActive ?? null,
+        payload.dimension ?? null,
         payload.id,
       ],
     );
@@ -57,8 +68,10 @@ async function upsertCriterion(payload, actor, req) {
   }
 
   const inserted = await query(
-    `INSERT INTO rating_criteria (code, name, description, min_score, max_score, display_order, is_active)
-     VALUES ($1,$2,$3,$4,$5,$6,COALESCE($7, TRUE))
+    `INSERT INTO rating_criteria (
+       code, name, description, min_score, max_score, display_order, is_active, dimension
+     )
+     VALUES ($1,$2,$3,$4,$5,$6,COALESCE($7, TRUE),$8)
      RETURNING *`,
     [
       payload.code,
@@ -68,6 +81,7 @@ async function upsertCriterion(payload, actor, req) {
       payload.maxScore || 5,
       payload.displayOrder || 0,
       payload.isActive,
+      payload.dimension || null,
     ],
   );
 
@@ -141,32 +155,40 @@ async function createRating(payload, actor, req) {
     normalized.reduce((sum, s) => sum + s.score, 0) / normalized.length;
 
   const rating = await withTransaction(async (client) => {
-    const existingRating = await client.query(
-      `SELECT id FROM trip_ratings
-       WHERE trip_id = $1 AND member_id = $2 AND rated_by = $3`,
-      [tripId, memberId, actor.id],
-    );
-    if (existingRating.rows[0] && payload.allowUpdate !== true) {
-      throw new AppError(
-        409,
-        'ALREADY_RATED',
-        'This member has already been rated for this drive',
+    let ratingRow = null;
+
+    if (payload.allowUpdate === true) {
+      const updated = await client.query(
+        `INSERT INTO trip_ratings (trip_id, member_id, rated_by, overall_score, private_feedback, public_notes)
+         VALUES ($1,$2,$3,$4,$5,$6)
+         ON CONFLICT (trip_id, member_id, rated_by) DO UPDATE SET
+           overall_score = EXCLUDED.overall_score,
+           private_feedback = EXCLUDED.private_feedback,
+           public_notes = EXCLUDED.public_notes,
+           updated_at = NOW()
+         RETURNING *`,
+        [tripId, memberId, actor.id, overall, privateFeedback || null, publicNotes || null],
       );
+      ratingRow = updated.rows[0];
+    } else {
+      const inserted = await client.query(
+        `INSERT INTO trip_ratings (trip_id, member_id, rated_by, overall_score, private_feedback, public_notes)
+         VALUES ($1,$2,$3,$4,$5,$6)
+         ON CONFLICT (trip_id, member_id, rated_by) DO NOTHING
+         RETURNING *`,
+        [tripId, memberId, actor.id, overall, privateFeedback || null, publicNotes || null],
+      );
+      if (!inserted.rows[0]) {
+        throw new AppError(
+          409,
+          'ALREADY_RATED',
+          'This member has already been rated for this drive',
+        );
+      }
+      ratingRow = inserted.rows[0];
     }
 
-    const inserted = await client.query(
-      `INSERT INTO trip_ratings (trip_id, member_id, rated_by, overall_score, private_feedback, public_notes)
-       VALUES ($1,$2,$3,$4,$5,$6)
-       ON CONFLICT (trip_id, member_id, rated_by) DO UPDATE SET
-         overall_score = EXCLUDED.overall_score,
-         private_feedback = EXCLUDED.private_feedback,
-         public_notes = EXCLUDED.public_notes,
-         updated_at = NOW()
-       RETURNING *`,
-      [tripId, memberId, actor.id, overall, privateFeedback || null, publicNotes || null],
-    );
-
-    const ratingId = inserted.rows[0].id;
+    const ratingId = ratingRow.id;
     await client.query(`DELETE FROM trip_rating_scores WHERE rating_id = $1`, [ratingId]);
 
     for (const s of normalized) {
@@ -271,7 +293,7 @@ async function createRating(payload, actor, req) {
       upgradeRequest = upgrade.rows[0];
     }
 
-    return { rating: inserted.rows[0], upgradeRequest };
+    return { rating: ratingRow, upgradeRequest };
   });
 
   await writeAudit({
@@ -501,6 +523,30 @@ async function reviewUpgradeRequest(id, { decision, decisionNotes }, actor, req)
   });
 
   const levelLabel = approvedToLevel?.display_name || approvedToLevel?.name || 'next level';
+  let celebration = null;
+
+  if (decision === 'approved' && approvedToLevel) {
+    const celebrationService = require('./celebrationService');
+    let previousLabel = null;
+    let previousCode = null;
+    if (reqRow.from_level_id) {
+      const fromLevel = await query(
+        `SELECT code, name, display_name FROM membership_levels WHERE id = $1`,
+        [reqRow.from_level_id],
+      );
+      previousLabel =
+        fromLevel.rows[0]?.display_name || fromLevel.rows[0]?.name || null;
+      previousCode = fromLevel.rows[0]?.code || null;
+    }
+    celebration = await celebrationService.awardDrivingUpgradeReward({
+      userId: reqRow.member_id,
+      upgradeRequestId: id,
+      previousLabel,
+      previousCode,
+      newLabel: levelLabel,
+      newCode: approvedToLevel.code,
+    });
+  }
 
   await createNotification({
     userId: reqRow.member_id,
@@ -514,7 +560,10 @@ async function reviewUpgradeRequest(id, { decision, decisionNotes }, actor, req)
     data: {
       upgradeRequestId: id,
       decision,
-      screen: 'keepers://progress',
+      celebrationId: celebration?.id || null,
+      screen: celebration?.id
+        ? `keepers://celebration/${celebration.id}`
+        : 'keepers://progress',
     },
     idempotencyKey: `upgrade.review.member:${id}:${decision}`,
   });
@@ -666,12 +715,29 @@ async function correctRating(ratingId, payload, actor, req) {
   });
 
   cachePresets.rating('rating.correct');
-  return getRatingDetail(ratingId);
+  return getRatingDetail(ratingId, actor);
 }
 
-async function getRatingDetail(ratingId) {
+function canViewPrivateFeedback(actor) {
+  return Boolean(
+    actor &&
+      (hasPermission(actor, 'upgrades.review') ||
+        hasPermission(actor, 'trips.manage')),
+  );
+}
+
+function sanitizeRatingRow(row, actor) {
+  if (!row) return row;
+  if (canViewPrivateFeedback(actor)) return row;
+  const { private_feedback, ...safe } = row;
+  return { ...safe, private_feedback: undefined };
+}
+
+async function getRatingDetail(ratingId, actor = null) {
   const res = await query(
-    `SELECT tr.*,
+    `SELECT tr.id, tr.trip_id, tr.member_id, tr.rated_by, tr.overall_score,
+            tr.public_notes, tr.created_at, tr.updated_at,
+            ${canViewPrivateFeedback(actor) ? 'tr.private_feedback,' : ''}
             mp.first_name AS member_first_name, mp.last_name AS member_last_name,
             rb.first_name AS rater_first_name, rb.last_name AS rater_last_name,
             t.title AS trip_title,
@@ -708,10 +774,10 @@ async function getRatingDetail(ratingId) {
     [ratingId],
   );
   if (!res.rows[0]) throw new AppError(404, 'NOT_FOUND', 'Rating not found');
-  return res.rows[0];
+  return sanitizeRatingRow(res.rows[0], actor);
 }
 
-async function listRatings({ tripId, memberId, page = 1, limit = 20 } = {}) {
+async function listRatings({ tripId, memberId, page = 1, limit = 20 } = {}, actor = null) {
   const where = [];
   const params = [];
   if (tripId) {
@@ -724,9 +790,12 @@ async function listRatings({ tripId, memberId, page = 1, limit = 20 } = {}) {
   }
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
   params.push(limit, (page - 1) * limit);
+  const includePrivate = canViewPrivateFeedback(actor);
 
   const res = await query(
-    `SELECT tr.*,
+    `SELECT tr.id, tr.trip_id, tr.member_id, tr.rated_by, tr.overall_score,
+            tr.public_notes, tr.created_at, tr.updated_at,
+            ${includePrivate ? 'tr.private_feedback,' : ''}
             mp.first_name AS member_first_name, mp.last_name AS member_last_name,
             rb.first_name AS rater_first_name, rb.last_name AS rater_last_name,
             t.title AS trip_title,
@@ -752,7 +821,7 @@ async function listRatings({ tripId, memberId, page = 1, limit = 20 } = {}) {
     params,
   );
 
-  return res.rows;
+  return res.rows.map((row) => sanitizeRatingRow(row, actor));
 }
 
 module.exports = {

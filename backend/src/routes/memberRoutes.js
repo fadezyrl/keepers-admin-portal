@@ -54,6 +54,52 @@ router.get(
 );
 
 router.get(
+  '/me/celebrations/pending',
+  requireApprovedMember,
+  asyncHandler(async (req, res) => {
+    const celebrationService = require('../services/celebrationService');
+    const data = await celebrationService.listPendingCelebrations(req.user.id);
+    return ok(res, data);
+  }),
+);
+
+router.get(
+  '/me/achievements',
+  requireApprovedMember,
+  asyncHandler(async (req, res) => {
+    const celebrationService = require('../services/celebrationService');
+    const data = await celebrationService.listMyAchievements(req.user.id);
+    return ok(res, data);
+  }),
+);
+
+router.post(
+  '/me/celebrations/:id/open',
+  requireApprovedMember,
+  asyncHandler(async (req, res) => {
+    const celebrationService = require('../services/celebrationService');
+    const data = await celebrationService.openCelebration(
+      req.params.id,
+      req.user.id,
+    );
+    return ok(res, data, 'Celebration opened');
+  }),
+);
+
+router.post(
+  '/me/celebrations/:id/dismiss',
+  requireApprovedMember,
+  asyncHandler(async (req, res) => {
+    const celebrationService = require('../services/celebrationService');
+    const data = await celebrationService.dismissCelebration(
+      req.params.id,
+      req.user.id,
+    );
+    return ok(res, data, 'Celebration dismissed');
+  }),
+);
+
+router.get(
   '/me/trips',
   requireApprovedMember,
   asyncHandler(async (req, res) => {

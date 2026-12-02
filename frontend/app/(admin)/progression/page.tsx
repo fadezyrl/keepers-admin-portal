@@ -18,6 +18,7 @@ import { displayName, formatDate, formatDateTime } from "@/lib/format";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Drawer } from "@/components/ui/Drawer";
 import { DrawerSkeleton } from "@/components/ui/Skeleton";
+import { ReputationPanel } from "@/components/members/ReputationPanel";
 
 type MemberProgressionDetail = {
   member?: {
@@ -26,6 +27,42 @@ type MemberProgressionDetail = {
     firstName?: string;
     lastName?: string;
   };
+  reputation?: {
+    drivingSkills?: {
+      label?: string;
+      average?: number | null;
+      sampleSize?: number;
+      criteria?: Array<{
+        code?: string;
+        name?: string;
+        average?: number | null;
+        sampleSize?: number;
+      }>;
+    } | null;
+    respectBehaviour?: {
+      label?: string;
+      average?: number | null;
+      sampleSize?: number;
+      criteria?: Array<{
+        code?: string;
+        name?: string;
+        average?: number | null;
+        sampleSize?: number;
+      }>;
+    } | null;
+    attendancePunctuality?: {
+      label?: string;
+      percentage?: number | null;
+      sampleSize?: number;
+      breakdown?: {
+        early?: number;
+        onTime?: number;
+        late?: number;
+        absent?: number;
+        excused?: number;
+      };
+    } | null;
+  } | null;
   progression?: {
     currentLevel?: {
       name?: string;
@@ -62,6 +99,16 @@ type MemberProgressionDetail = {
     status: string;
     currentRole?: string;
     requestedRole?: string;
+  }>;
+  celebrations?: Array<{
+    id: string;
+    promotionType?: string;
+    previousLabel?: string | null;
+    newLabel?: string;
+    status?: string;
+    createdAt?: string;
+    openedAt?: string | null;
+    achievement?: { title?: string; code?: string } | null;
   }>;
 };
 const RANK_FILTERS = [
@@ -638,6 +685,38 @@ export default function ProgressionPage() {
                   <li className="text-[var(--keepers-muted)]">No history yet</li>
                 ) : null}
               </ul>
+            </div>
+
+            <ReputationPanel
+              reputation={detailForSelection.reputation}
+              embedded
+            />
+
+            <div>
+              <p className="mb-2 text-[0.68rem] tracking-[0.14em] uppercase text-[var(--keepers-muted)]">
+                Promotion celebrations
+              </p>
+              {(detailForSelection.celebrations || []).length === 0 ? (
+                <p className="m-0 text-sm text-[var(--keepers-muted)]">
+                  No celebration rewards yet. Awards appear only after approved
+                  promotions.
+                </p>
+              ) : (
+                <ul className="m-0 list-none space-y-2 p-0 text-sm">
+                  {(detailForSelection.celebrations || []).slice(0, 12).map((c) => (
+                    <li key={c.id} className="text-[var(--keepers-muted)]">
+                      <span className="text-[var(--keepers-ink)]">
+                        {c.previousLabel || "—"} → {c.newLabel}
+                      </span>
+                      {" · "}
+                      {c.achievement?.title || "No badge"}
+                      {" · "}
+                      {c.status || "pending"}
+                      {c.createdAt ? ` · ${formatDate(c.createdAt)}` : ""}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           </div>
         ) : null}

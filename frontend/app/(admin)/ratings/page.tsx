@@ -41,6 +41,7 @@ export default function RatingsPage() {
   const [ratingDetail, setRatingDetail] = useState<RatingRow | null>(null);
   const [correctionReason, setCorrectionReason] = useState("");
   const [correctionNotes, setCorrectionNotes] = useState("");
+  const [correctionPrivate, setCorrectionPrivate] = useState("");
   const [correctionScores, setCorrectionScores] = useState<
     Array<{ criterionId: string; name: string; score: number }>
   >([]);
@@ -49,6 +50,7 @@ export default function RatingsPage() {
     setRatingDetail(r);
     setCorrectionReason("");
     setCorrectionNotes(r.public_notes || "");
+    setCorrectionPrivate(r.private_feedback || "");
     setCorrectionScores(
       (r.scores || []).map((s) => ({
         criterionId: s.criterionId,
@@ -70,6 +72,7 @@ export default function RatingsPage() {
       >(`/ratings/${r.id}`);
       setRatingDetail(detail);
       setCorrectionNotes(detail.public_notes || "");
+      setCorrectionPrivate(detail.private_feedback || "");
       setCorrectionScores(
         (detail.scores || []).map((s) => ({
           criterionId: s.criterionId,
@@ -93,6 +96,7 @@ export default function RatingsPage() {
       const updated = await api.patch<RatingRow>(`/ratings/${ratingDetail.id}`, {
         reason: correctionReason.trim(),
         publicNotes: correctionNotes,
+        privateFeedback: correctionPrivate,
         scores: correctionScores.map((s) => ({
           criterionId: s.criterionId,
           score: s.score,
@@ -417,6 +421,15 @@ export default function RatingsPage() {
                 className="admin-textarea"
                 value={correctionNotes}
                 onChange={(e) => setCorrectionNotes(e.target.value)}
+              />
+            </FormField>
+
+            <FormField label="Private Marshall notes (admin only)">
+              <textarea
+                className="admin-textarea"
+                value={correctionPrivate}
+                onChange={(e) => setCorrectionPrivate(e.target.value)}
+                placeholder="Never shown to members"
               />
             </FormField>
 
