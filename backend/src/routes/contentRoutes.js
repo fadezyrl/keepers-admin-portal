@@ -19,6 +19,15 @@ const upload = multer({
 
 const router = express.Router();
 
+/** Unauthenticated — mobile login artwork before session exists. */
+router.get(
+  '/auth-branding',
+  asyncHandler(async (_req, res) => {
+    const data = await contentService.getAuthBranding();
+    return ok(res, data);
+  }),
+);
+
 router.get(
   '/home',
   authenticate,

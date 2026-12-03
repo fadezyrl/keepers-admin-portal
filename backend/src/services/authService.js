@@ -52,6 +52,18 @@ async function signup(payload, req) {
     throw new AppError(409, 'USERNAME_TAKEN', 'Username is already taken');
   }
 
+  const existingEmail = await query(
+    `SELECT id FROM member_profiles WHERE lower(email) = lower($1) AND deleted_at IS NULL`,
+    [email],
+  );
+  if (existingEmail.rowCount > 0) {
+    throw new AppError(
+      409,
+      'EMAIL_TAKEN',
+      'An account with this email already exists. Sign in or reset your password.',
+    );
+  }
+
   const junior =
     (await getMembershipLevelByCode('junior_1')) ||
     (await getMembershipLevelByCode('junior'));
@@ -69,7 +81,15 @@ async function signup(payload, req) {
   });
 
   if (error || !created?.user) {
-    throw new AppError(400, 'SIGNUP_FAILED', error?.message || 'Unable to create account');
+    const message = error?.message || 'Unable to create account';
+    if (/already|registered|exists/i.test(message)) {
+      throw new AppError(
+        409,
+        'EMAIL_TAKEN',
+        'An account with this email already exists. Sign in or reset your password.',
+      );
+    }
+    throw new AppError(400, 'SIGNUP_FAILED', message);
   }
 
   const userId = created.user.id;

@@ -14,8 +14,24 @@ import { DataTable, type DataColumn } from "@/components/ui/DataTable";
 import { RowActions } from "@/components/ui/RowActions";
 import { Drawer } from "@/components/ui/Drawer";
 import { FormField } from "@/components/ui/FormField";
+import { MediaPicker } from "@/components/ui/MediaPicker";
 import { EmptyBlock, ErrorBlock } from "@/components/ui/StateBlock";
 import { TableSkeleton } from "@/components/ui/Skeleton";
+
+function parseSettingUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === "null") return "";
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (typeof parsed === "string") return parsed;
+    if (parsed && typeof parsed === "object" && typeof parsed.url === "string") {
+      return parsed.url;
+    }
+  } catch {
+    // plain URL string
+  }
+  return trimmed.replace(/^"|"$/g, "");
+}
 
 export default function SettingsPage() {
   const toast = useToast();
@@ -246,11 +262,30 @@ export default function SettingsPage() {
                     <p className="m-0 text-sm text-[var(--keepers-muted)]">{s.description}</p>
                   ) : null}
                 </div>
-                <textarea
-                  className="admin-textarea mt-3 font-mono text-sm"
-                  value={settingValue(s)}
-                  onChange={(e) => setDrafts({ ...drafts, [s.key]: e.target.value })}
-                />
+                {s.key === "mobile_login_hero_url" ? (
+                  <div className="mt-3 space-y-3">
+                    <MediaPicker
+                      label="Mobile login hero image"
+                      bucket="gallery"
+                      value={parseSettingUrl(settingValue(s))}
+                      onChange={(url) =>
+                        setDrafts({
+                          ...drafts,
+                          [s.key]: url ? JSON.stringify(url) : "null",
+                        })
+                      }
+                    />
+                    <p className="m-0 text-xs text-[var(--keepers-muted)]">
+                      Upload via existing storage. Leave empty to use the app bundled fallback.
+                    </p>
+                  </div>
+                ) : (
+                  <textarea
+                    className="admin-textarea mt-3 font-mono text-sm"
+                    value={settingValue(s)}
+                    onChange={(e) => setDrafts({ ...drafts, [s.key]: e.target.value })}
+                  />
+                )}
                 <button
                   type="button"
                   className="btn btn-secondary mt-3"

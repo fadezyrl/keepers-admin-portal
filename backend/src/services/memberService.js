@@ -181,6 +181,9 @@ async function listMembers({
       completedTrips: row.completed_trips,
       membership: membershipLabel(row),
       membershipCode: row.membership_code,
+      membershipRankGroup: row.membership_rank_group || null,
+      membershipRank:
+        row.membership_rank != null ? Number(row.membership_rank) : null,
       roles: row.roles || [],
       vehicle: row.vehicle,
       createdAt: row.created_at,
@@ -300,6 +303,7 @@ async function getMemberById(id, viewer) {
     membership: membershipLabel(mp),
     membershipCode: mp.membership_code,
     membershipRank: mp.membership_rank,
+    membershipRankGroup: mp.membership_rank_group || null,
     roles: roles.rows,
     vehicle: sanitizeVehicleForViewer(rawVehicle, allowVin),
     vehicles: rawVehicles.map((v) => sanitizeVehicleForViewer(v, allowVin)),

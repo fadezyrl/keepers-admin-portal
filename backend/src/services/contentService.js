@@ -690,13 +690,49 @@ async function listSettings() {
   return res.rows;
 }
 
+function settingUrlValue(value) {
+  if (value == null) return null;
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    return trimmed && trimmed !== 'null' ? trimmed : null;
+  }
+  if (typeof value === 'object') {
+    if (typeof value.url === 'string' && value.url.trim()) return value.url.trim();
+    if (typeof value.href === 'string' && value.href.trim()) return value.href.trim();
+  }
+  return null;
+}
+
+/** Public auth-screen branding (no auth required). */
+async function getAuthBranding() {
+  const res = await query(
+    `SELECT value FROM app_settings WHERE key = 'mobile_login_hero_url' LIMIT 1`,
+  );
+  return {
+    loginHeroUrl: settingUrlValue(res.rows[0]?.value),
+  };
+}
+
 async function updateSetting(key, value, actor, req) {
   if (!hasPermission(actor, 'settings.manage')) {
     throw new AppError(403, 'FORBIDDEN', 'Cannot manage settings');
   }
   const updated = await query(
-    `UPDATE app_settings SET value = $1::jsonb, updated_by = $2 WHERE key = $3 RETURNING *`,
-    [JSON.stringify(value), actor.id, key],
+    `INSERT INTO app_settings (key, value, description, updated_by)
+     VALUES ($3, $1::jsonb, $4, $2)
+     ON CONFLICT (key) DO UPDATE
+       SET value = EXCLUDED.value,
+           updated_by = EXCLUDED.updated_by,
+           updated_at = NOW()
+     RETURNING *`,
+    [
+      JSON.stringify(value),
+      actor.id,
+      key,
+      key === 'mobile_login_hero_url'
+        ? 'Public URL for the mobile login screen hero image. Null uses the app bundled fallback.'
+        : null,
+    ],
   );
   if (!updated.rows[0]) throw new AppError(404, 'NOT_FOUND', 'Setting not found');
   cachePresets.settings('settings.update');
@@ -737,5 +773,6 @@ module.exports = {
   getHomeFeed,
   getContentVersions,
   listSettings,
+  getAuthBranding,
   updateSetting,
 };
