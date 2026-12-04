@@ -26,6 +26,10 @@ export function Drawer({
 }) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
+  // Keep latest onClose without retriggering the open effect (inline
+  // parent callbacks otherwise remount focus on every keystroke).
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
@@ -33,12 +37,22 @@ export function Drawer({
     document.body.style.overflow = "hidden";
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") onCloseRef.current();
     };
     window.addEventListener("keydown", onKey);
 
+    // Focus the first field in the body — not the header Close button —
+    // and only when the drawer opens, so typing does not steal focus.
     const t = window.setTimeout(() => {
-      panelRef.current?.querySelector<HTMLElement>("button, [href], input, select, textarea")?.focus();
+      const panel = panelRef.current;
+      if (!panel) return;
+      const preferred = panel.querySelector<HTMLElement>(
+        ".drawer-body input:not([type='file']):not([disabled]), .drawer-body textarea:not([disabled]), .drawer-body select:not([disabled])",
+      );
+      (preferred ??
+        panel.querySelector<HTMLElement>(
+          "button, [href], input, select, textarea",
+        ))?.focus();
     }, 20);
 
     return () => {
@@ -46,7 +60,7 @@ export function Drawer({
       window.removeEventListener("keydown", onKey);
       window.clearTimeout(t);
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 

@@ -63,7 +63,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   }
 
   return (
-    <div className="flex min-h-screen bg-keepers-ivory">
+    <div className="flex min-h-dvh bg-keepers-ivory">
       {mobileOpen ? (
         <button
           type="button"
@@ -80,7 +80,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         onCloseMobile={() => setMobileOpen(false)}
       />
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
         <div className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-keepers-greige bg-keepers-white px-4 py-3 lg:hidden">
           <button
             type="button"
@@ -91,7 +91,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </button>
           <p className="font-display m-0 text-xl">Keepers Admin</p>
         </div>
-        <main className="mx-auto w-full max-w-7xl flex-1 px-5 py-7 sm:px-6 lg:px-10 lg:py-10">
+        <main className="mx-auto w-full max-w-7xl flex-1 px-5 py-7 pb-16 sm:px-6 lg:px-10 lg:py-10 lg:pb-10">
           {children}
         </main>
       </div>

@@ -28,9 +28,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${manrope.variable} ${cormorant.variable} h-full antialiased`}
+      className={`${manrope.variable} ${cormorant.variable} antialiased`}
     >
-      <body className="min-h-full bg-background text-foreground">
+      <body className="bg-background text-foreground">
         <Providers>{children}</Providers>
       </body>
     </html>

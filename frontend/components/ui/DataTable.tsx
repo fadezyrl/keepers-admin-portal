@@ -81,7 +81,9 @@ export function DataTable<T extends { id: string }>({
       {rows.length === 0 ? (
         <EmptyBlock title={emptyTitle} description={emptyDescription} />
       ) : (
-        <div className={`panel overflow-x-auto ${refreshing ? "table-refreshing" : ""}`}>
+        <div
+          className={`panel table-scroll ${refreshing ? "table-refreshing" : ""}`}
+        >
           <table className="admin-table">
             <thead>
               <tr>

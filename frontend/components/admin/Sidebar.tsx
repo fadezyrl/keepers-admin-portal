@@ -69,8 +69,8 @@ export function Sidebar({
   return (
     <aside
       className={[
-        "z-50 flex h-screen shrink-0 flex-col bg-keepers-black text-keepers-ivory transition-[width,transform] duration-200",
-        "fixed inset-y-0 left-0 w-[260px] lg:sticky lg:top-0",
+        "z-50 flex h-dvh shrink-0 flex-col bg-keepers-black text-keepers-ivory transition-[width,transform] duration-200",
+        "fixed inset-y-0 left-0 w-[260px] lg:sticky lg:top-0 lg:h-screen",
         collapsed ? "lg:w-[72px]" : "lg:w-[240px]",
         mobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0",
       ].join(" ")}

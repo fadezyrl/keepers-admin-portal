@@ -50,17 +50,21 @@
   box-sizing: border-box;
 }
 
-html,
-body {
-  height: 100%;
+html {
+  min-height: 100%;
 }
 
 body {
+  min-height: 100%;
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-manrope), "Segoe UI", sans-serif;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  /* Avoid height:100% scroll traps on mobile browsers. */
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 h1,
@@ -267,6 +271,28 @@ a {
 .panel {
   background: var(--surface);
   border: 1px solid var(--keepers-line);
+}
+
+/* Horizontal table scroll without trapping vertical page scroll on mobile. */
+.table-scroll {
+  overflow-x: auto;
+  overflow-y: visible;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  /* Room for last-row menus if a non-portaled fallback is used */
+  padding-bottom: 0.25rem;
+}
+
+@media (max-width: 900px) {
+  .table-scroll {
+    /* Soft edge so wide tables still swipe, page still scrolls vertically */
+    touch-action: pan-x pan-y;
+  }
+
+  .admin-main-inner,
+  main.mx-auto {
+    padding-bottom: 4rem;
+  }
 }
 
 .page-title {
@@ -596,6 +622,13 @@ a {
   border: 1px solid var(--keepers-line-strong);
   box-shadow: var(--keepers-shadow);
   padding: 0.35rem;
+}
+
+/* Portaled menus escape table overflow clipping (last-row Actions). */
+.menu-panel-portal {
+  position: fixed;
+  right: auto;
+  z-index: 90;
 }
 
 .menu-item {
