@@ -68,6 +68,14 @@ Adds:
 - Backfill: true → `on_time`, false → `absent`
 - `trip_attendance_history` correction audit trail
 
+## 022_account_deletion_requests.sql
+
+Adds:
+
+- `account_deletion_requests` for the public `/delete-account` email-verified flow
+- Hashed verification tokens, expiry, and status lifecycle (`pending_verification` → `completed` / `failed` / …)
+- RLS enabled (API uses service DB role)
+
 ## Verify
 
 ```bash

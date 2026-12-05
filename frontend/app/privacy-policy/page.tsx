@@ -95,8 +95,15 @@ export default function PrivacyPolicyPage() {
 
         <Section title="Your choices">
           You may update profile details, notification preferences, and privacy
-          controls in the app Settings. You may request account deletion from
-          club administration. For privacy requests email{" "}
+          controls in the app Settings. You may delete your account from Settings
+          → Delete Account in the mobile app, or use the public{" "}
+          <Link
+            href="/delete-account"
+            style={{ color: "#F3F0EA", textUnderlineOffset: 3 }}
+          >
+            Account Deletion
+          </Link>{" "}
+          page. For other privacy requests email{" "}
           <a
             href={`mailto:${PRIVACY_EMAIL}`}
             style={{ color: "#F3F0EA", textUnderlineOffset: 3 }}
@@ -125,6 +132,13 @@ export default function PrivacyPolicyPage() {
             style={{ color: "#F3F0EA", textUnderlineOffset: 3 }}
           >
             Support page
+          </Link>
+          . Account deletion:{" "}
+          <Link
+            href="/delete-account"
+            style={{ color: "#F3F0EA", textUnderlineOffset: 3 }}
+          >
+            Request Account Deletion
           </Link>
           .
         </Section>

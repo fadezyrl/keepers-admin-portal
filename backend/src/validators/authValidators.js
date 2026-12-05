@@ -39,8 +39,28 @@ const loginSchema = z.object({
   password: z.string().min(1),
 });
 
+const accountDeletionRequestSchema = z.object({
+  email: z.string().email(),
+});
+
+const accountDeletionConfirmTokenSchema = z.object({
+  token: z.string().min(16).max(200),
+});
+
+const accountDeletionConfirmOtpSchema = z.object({
+  email: z.string().email(),
+  otp: z.string().min(4).max(12),
+});
+
 function parse(schema, data) {
   return schema.parse(data);
 }
 
-module.exports = { signupSchema, loginSchema, parse };
+module.exports = {
+  signupSchema,
+  loginSchema,
+  accountDeletionRequestSchema,
+  accountDeletionConfirmTokenSchema,
+  accountDeletionConfirmOtpSchema,
+  parse,
+};

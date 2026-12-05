@@ -26,6 +26,9 @@ Auth header: `Authorization: Bearer <supabase_access_token>`
 | POST | `/auth/change-password` | Yes | `{ currentPassword, nextPassword }` |
 | POST | `/auth/reset-password` | No | Recovery token → new password |
 | POST | `/auth/delete-account` | Yes | `{ password }` reauth + scrub + auth delete |
+| POST | `/auth/account-deletion-requests` | No | Public `{ email }` — always generic response; emails verification via Supabase OTP/magic link when account exists |
+| POST | `/auth/account-deletion-requests/confirm` | No | `{ token }` from verification redirect — runs same scrub/delete as self-serve |
+| POST | `/auth/account-deletion-requests/confirm-otp` | No | `{ email, otp }` alternate ownership proof when magic-link redirect is unavailable |
 | POST | `/auth/refresh` | No | `{ refreshToken }` |
 | POST | `/auth/logout` | Yes | Best-effort revoke |
 

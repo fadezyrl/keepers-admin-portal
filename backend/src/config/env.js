@@ -31,6 +31,10 @@ const env = {
   firebaseProjectId: required('FIREBASE_PROJECT_ID') || 'keepers-68d3e',
   /** Optional. Required for multi-instance chat presence / FCM suppress. */
   redisUrl: required('REDIS_URL'),
+  /** Public web deletion verify page (Supabase Auth redirect allow-list). */
+  accountDeletionRedirectUrl:
+    required('ACCOUNT_DELETION_REDIRECT_URL') ||
+    'https://keepers-admin-portal.vercel.app/delete-account/verify',
 };
 
 function assertRuntimeConfig() {

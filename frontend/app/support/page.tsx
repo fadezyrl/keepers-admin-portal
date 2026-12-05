@@ -114,8 +114,16 @@ export default function SupportPage() {
             href="/privacy-policy"
             style={{ color: "#F3F0EA", textUnderlineOffset: 3 }}
           >
-            keepers-admin-portal.vercel.app/privacy-policy
+            /privacy-policy
           </Link>
+          . Delete your account:{" "}
+          <Link
+            href="/delete-account"
+            style={{ color: "#F3F0EA", textUnderlineOffset: 3 }}
+          >
+            /delete-account
+          </Link>
+          .
         </p>
 
         <p style={{ margin: "2rem 0 0", color: "#A9A49B", fontSize: 13 }}>

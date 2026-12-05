@@ -1,12 +1,48 @@
 const express = require('express');
+const rateLimit = require('express-rate-limit');
 const { asyncHandler } = require('../utils/asyncHandler');
 const { ok, created } = require('../utils/response');
 const { validate } = require('../validators/validate');
-const { signupSchema, loginSchema } = require('../validators/authValidators');
+const {
+  signupSchema,
+  loginSchema,
+  accountDeletionRequestSchema,
+  accountDeletionConfirmTokenSchema,
+  accountDeletionConfirmOtpSchema,
+} = require('../validators/authValidators');
 const authService = require('../services/authService');
+const accountDeletionRequestService = require('../services/accountDeletionRequestService');
 const { authenticate } = require('../middleware/auth');
 
 const router = express.Router();
+
+const accountDeletionRequestLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    error: {
+      code: 'RATE_LIMITED',
+      message: 'Too many deletion requests. Please try again later.',
+    },
+  },
+});
+
+const accountDeletionConfirmLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    error: {
+      code: 'RATE_LIMITED',
+      message: 'Too many verification attempts. Please try again later.',
+    },
+  },
+});
 
 router.post(
   '/signup',
@@ -92,6 +128,46 @@ router.post(
       req.user.id,
       req.user.email || req.user.profile?.email,
       req.body.password,
+      req,
+    );
+    return ok(res, data, data.message);
+  }),
+);
+
+router.post(
+  '/account-deletion-requests',
+  accountDeletionRequestLimiter,
+  validate(accountDeletionRequestSchema),
+  asyncHandler(async (req, res) => {
+    const data = await accountDeletionRequestService.requestAccountDeletion(
+      req.body.email,
+      req,
+    );
+    return ok(res, data, data.message);
+  }),
+);
+
+router.post(
+  '/account-deletion-requests/confirm',
+  accountDeletionConfirmLimiter,
+  validate(accountDeletionConfirmTokenSchema),
+  asyncHandler(async (req, res) => {
+    const data = await accountDeletionRequestService.confirmAccountDeletionWithToken(
+      req.body.token,
+      req,
+    );
+    return ok(res, data, data.message);
+  }),
+);
+
+router.post(
+  '/account-deletion-requests/confirm-otp',
+  accountDeletionConfirmLimiter,
+  validate(accountDeletionConfirmOtpSchema),
+  asyncHandler(async (req, res) => {
+    const data = await accountDeletionRequestService.confirmAccountDeletionWithOtp(
+      req.body.email,
+      req.body.otp,
       req,
     );
     return ok(res, data, data.message);

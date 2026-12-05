@@ -412,19 +412,18 @@ async function setPasswordWithRecoveryToken(accessToken, nextPassword) {
   return { message: 'Password updated successfully', email: data.user.email };
 }
 
-async function deleteAccount(userId, email, currentPassword, req) {
-  const anon = getAnonClient();
+/**
+ * Shared permanent self-delete pipeline used by:
+ * - authenticated in-app delete (password reauth)
+ * - public web delete after email ownership verification
+ *
+ * Scrubs PII, soft-deletes the profile row (retained for club history),
+ * removes Auth credentials. Does not invent a retention TTL — history stays.
+ */
+async function executeAccountDeletion(userId, req, meta = {}) {
   const admin = getAdminClient();
-  if (!anon || !admin) {
+  if (!admin) {
     throw new AppError(503, 'AUTH_NOT_CONFIGURED', 'Supabase Auth is not configured');
-  }
-
-  const { error: verifyError } = await anon.auth.signInWithPassword({
-    email,
-    password: currentPassword,
-  });
-  if (verifyError) {
-    throw new AppError(401, 'INVALID_CREDENTIALS', 'Password confirmation failed');
   }
 
   // Soft-delete profile and scrub PII before removing auth user
@@ -597,7 +596,12 @@ async function deleteAccount(userId, email, currentPassword, req) {
     action: 'member.delete_account',
     entityType: 'member_profiles',
     entityId: userId,
-    metadata: { emailScrubbed: true },
+    metadata: {
+      emailScrubbed: true,
+      source: meta.source || 'self_serve',
+      requestId: meta.requestId || null,
+      verificationMethod: meta.verificationMethod || null,
+    },
     req,
   });
 
@@ -627,6 +631,24 @@ async function deleteAccount(userId, email, currentPassword, req) {
   return { message: 'Account deleted' };
 }
 
+async function deleteAccount(userId, email, currentPassword, req) {
+  const anon = getAnonClient();
+  const admin = getAdminClient();
+  if (!anon || !admin) {
+    throw new AppError(503, 'AUTH_NOT_CONFIGURED', 'Supabase Auth is not configured');
+  }
+
+  const { error: verifyError } = await anon.auth.signInWithPassword({
+    email,
+    password: currentPassword,
+  });
+  if (verifyError) {
+    throw new AppError(401, 'INVALID_CREDENTIALS', 'Password confirmation failed');
+  }
+
+  return executeAccountDeletion(userId, req, { source: 'self_serve_password' });
+}
+
 module.exports = {
   signup,
   login,
@@ -635,6 +657,7 @@ module.exports = {
   changePassword,
   setPasswordWithRecoveryToken,
   deleteAccount,
+  executeAccountDeletion,
   getMembershipLevelByCode,
   getRoleByCode,
 };
