@@ -138,8 +138,28 @@ export default function TripsPage() {
     },
     {
       key: "category",
-      header: "Category",
-      cell: (t) => t.category || "—",
+      header: "Categories",
+      cell: (t) => {
+        const cats =
+          Array.isArray(t.categories) && t.categories.length
+            ? t.categories
+            : t.category
+              ? [t.category]
+              : [];
+        if (!cats.length) return "—";
+        return (
+          <div className="flex max-w-[220px] flex-wrap gap-1">
+            {cats.map((name) => (
+              <span
+                key={name}
+                className="rounded-full border border-[var(--keepers-line)] bg-[var(--keepers-cream)] px-2 py-0.5 text-[0.65rem] tracking-wide text-[var(--keepers-ink)]"
+              >
+                {name}
+              </span>
+            ))}
+          </div>
+        );
+      },
     },
     {
       key: "requiredMembership",

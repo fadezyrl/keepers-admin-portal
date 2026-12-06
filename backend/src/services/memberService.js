@@ -85,6 +85,7 @@ async function listMembers({
   status,
   membership,
   role,
+  specialization,
   page = 1,
   limit = 20,
 }) {
@@ -128,6 +129,19 @@ async function listMembers({
       `EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = mp.id AND r.code = $${params.length})`,
     );
   }
+  if (specialization) {
+    params.push(String(specialization).trim().toLowerCase());
+    where.push(
+      `EXISTS (
+         SELECT 1
+         FROM marshall_specialization_assignments msa
+         JOIN marshall_specializations ms ON ms.id = msa.specialization_id
+         WHERE msa.user_id = mp.id
+           AND ms.is_active = TRUE
+           AND ms.code = $${params.length}
+       )`,
+    );
+  }
 
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
   params.push(limit, offset);
@@ -166,6 +180,12 @@ async function listMembers({
     countParams,
   );
 
+  const marshallSpecializationService = require('./marshallSpecializationService');
+  const userIds = result.rows.map((row) => row.id);
+  const specsByUser = await marshallSpecializationService
+    .listForUsers(userIds)
+    .catch(() => new Map());
+
   return {
     items: result.rows.map((row) => ({
       id: row.id,
@@ -185,6 +205,7 @@ async function listMembers({
       membershipRank:
         row.membership_rank != null ? Number(row.membership_rank) : null,
       roles: row.roles || [],
+      marshallSpecializations: specsByUser.get(row.id) || [],
       vehicle: row.vehicle,
       createdAt: row.created_at,
       deletedAt: row.deleted_at || null,
@@ -263,24 +284,27 @@ async function getMemberById(id, viewer) {
   );
 
   const celebrationService = require('./celebrationService');
-  const [stats, progression, marshallReviews, achievements] = await Promise.all([
-    getStats(id),
-    getMembershipProgressionCounts(id),
-    query(
-      `SELECT
-         COUNT(*)::int AS review_count,
-         ROUND(AVG(overall_score)::numeric, 1) AS average_score,
-         ROUND(AVG(leadership)::numeric, 1) AS leadership,
-         ROUND(AVG(communication)::numeric, 1) AS communication,
-         ROUND(AVG(safety_management)::numeric, 1) AS safety_management,
-         ROUND(AVG(driving_guidance)::numeric, 1) AS driving_guidance,
-         ROUND(AVG(overall_performance)::numeric, 1) AS overall_performance
-       FROM marshall_reviews
-       WHERE marshall_id = $1 AND status = 'published'`,
-      [id],
-    ).catch(() => ({ rows: [{}] })),
-    celebrationService.listAchievementsForMember(id).catch(() => ({ items: [] })),
-  ]);
+  const marshallSpecializationService = require('./marshallSpecializationService');
+  const [stats, progression, marshallReviews, achievements, marshallSpecializations] =
+    await Promise.all([
+      getStats(id),
+      getMembershipProgressionCounts(id),
+      query(
+        `SELECT
+           COUNT(*)::int AS review_count,
+           ROUND(AVG(overall_score)::numeric, 1) AS average_score,
+           ROUND(AVG(leadership)::numeric, 1) AS leadership,
+           ROUND(AVG(communication)::numeric, 1) AS communication,
+           ROUND(AVG(safety_management)::numeric, 1) AS safety_management,
+           ROUND(AVG(driving_guidance)::numeric, 1) AS driving_guidance,
+           ROUND(AVG(overall_performance)::numeric, 1) AS overall_performance
+         FROM marshall_reviews
+         WHERE marshall_id = $1 AND status = 'published'`,
+        [id],
+      ).catch(() => ({ rows: [{}] })),
+      celebrationService.listAchievementsForMember(id).catch(() => ({ items: [] })),
+      marshallSpecializationService.listForUser(id).catch(() => []),
+    ]);
   const mr = marshallReviews.rows[0] || {};
 
   const rawVehicle = showVehicle ? vehicle.rows[0] || null : null;
@@ -305,6 +329,7 @@ async function getMemberById(id, viewer) {
     membershipRank: mp.membership_rank,
     membershipRankGroup: mp.membership_rank_group || null,
     roles: roles.rows,
+    marshallSpecializations: marshallSpecializations || [],
     vehicle: sanitizeVehicleForViewer(rawVehicle, allowVin),
     vehicles: rawVehicles.map((v) => sanitizeVehicleForViewer(v, allowVin)),
     social: showSocial ? socialMap : {},
@@ -698,8 +723,16 @@ async function removeRole(memberId, roleCode, actor, req) {
   return getMemberById(memberId, actor);
 }
 
-async function directory({ q, membership, page = 1, limit = 50 }) {
-  return listMembers({ q, membership, status: 'approved', page, limit });
+async function directory({ q, membership, specialization, role, page = 1, limit = 50 }) {
+  return listMembers({
+    q,
+    membership,
+    specialization,
+    role,
+    status: 'approved',
+    page,
+    limit,
+  });
 }
 
 async function getDeletionImpact(memberId, actor) {

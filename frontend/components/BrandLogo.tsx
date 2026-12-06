@@ -1,24 +1,32 @@
-/** Official Keepers wordmark — same assets as the mobile app. */
+import {
+  BRAND_ALT,
+  BRAND_ASPECT,
+  brandSrc,
+  type BrandTone,
+  type BrandVariant,
+} from "@/lib/brand";
+
+/** Official Keepers brand mark — same assets as the mobile app. */
 export function BrandLogo({
+  variant = "complete",
   tone = "dark",
   className = "",
   height = 32,
 }: {
+  variant?: BrandVariant;
   /** Surface the logo sits on: dark surface → light mark. */
-  tone?: "light" | "dark";
+  tone?: BrandTone;
   className?: string;
   height?: number;
 }) {
-  const src =
-    tone === "dark" ? "/brand/logo-light.png" : "/brand/logo-dark.png";
-  // Match mobile BrandLogo aspect (1400 / 349)
-  const width = Math.round(height * (1400 / 349));
+  const width = Math.round(height * BRAND_ASPECT[variant]);
+  const src = brandSrc(variant, tone);
 
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src={src}
-      alt="Keepers Adventures 4x4"
+      alt={BRAND_ALT}
       width={width}
       height={height}
       className={className}

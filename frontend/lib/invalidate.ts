@@ -45,6 +45,9 @@ export const afterAnnouncementMutation = (client: QueryClient) =>
 export const afterDocumentMutation = (client: QueryClient) =>
   invalidateTags(client, ["documents"]);
 
+export const afterAcademyMutation = (client: QueryClient) =>
+  invalidateTags(client, ["academy"]);
+
 export const afterEventMutation = (client: QueryClient) =>
   invalidateTags(client, ["events"]);
 

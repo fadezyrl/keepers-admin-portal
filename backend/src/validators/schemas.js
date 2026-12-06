@@ -70,12 +70,34 @@ const tripSchema = z.object({
     timeHm.optional(),
   ),
   difficulty: z.enum(['Easy', 'Moderate', 'Advanced', 'Expert']).optional(),
-  category: z.enum([
-    'Desert Drives',
-    'Camping Drives',
-    'Mountain Drives',
-    'Trips & Events',
-  ]),
+  category: z
+    .enum([
+      'Desert Drives',
+      'Mountain Drives',
+      'Campings',
+      'Off-Road Classes',
+      'Cross-Countries Trips',
+      'Events',
+      // Legacy aliases accepted then normalized in service
+      'Camping Drives',
+      'Trips & Events',
+    ])
+    .optional(),
+  categories: z
+    .array(
+      z.enum([
+        'Desert Drives',
+        'Mountain Drives',
+        'Campings',
+        'Off-Road Classes',
+        'Cross-Countries Trips',
+        'Events',
+        'Camping Drives',
+        'Trips & Events',
+      ]),
+    )
+    .min(1)
+    .optional(),
   tripType: z.string().optional(),
   requiredMembership: z.string().optional(),
   requiredMembershipCode: z.string().optional(),
@@ -96,7 +118,12 @@ const tripSchema = z.object({
   gallery: z.array(z.string()).optional(),
   publish: z.boolean().optional(),
   status: z.enum(['draft', 'published', 'cancelled', 'completed']).optional(),
-});
+}).refine(
+  (data) =>
+    (Array.isArray(data.categories) && data.categories.length > 0) ||
+    Boolean(data.category),
+  { message: 'Select at least one trip category', path: ['categories'] },
+);
 
 const ratingSchema = z.object({
   tripId: z.string().uuid(),

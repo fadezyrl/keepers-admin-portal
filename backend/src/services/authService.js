@@ -3,6 +3,12 @@ const { query, withTransaction } = require('../config/db');
 const { AppError } = require('../utils/AppError');
 const { writeAudit } = require('./auditService');
 const { loadAuthContext } = require('../middleware/auth');
+const {
+  resolveSignupLevelCode,
+  formatLevel,
+  SIGNUP_LEVEL_CODES,
+  SIGNUP_ALLOWED_RANK_GROUPS,
+} = require('./progressionLevels');
 
 async function getMembershipLevelByCode(code) {
   const res = await query(
@@ -10,6 +16,25 @@ async function getMembershipLevelByCode(code) {
     [code.toLowerCase()],
   );
   return res.rows[0] || null;
+}
+
+/**
+ * Public catalog for signup "Your Level" — only ranks below Pre-Marshall.
+ */
+async function listSignupLevels() {
+  const res = await query(
+    `SELECT *
+     FROM membership_levels
+     WHERE is_active = TRUE
+       AND rank_group = ANY($1::text[])
+       AND code = ANY($2::text[])
+     ORDER BY rank ASC`,
+    [SIGNUP_ALLOWED_RANK_GROUPS, SIGNUP_LEVEL_CODES],
+  );
+  return {
+    levels: res.rows.map(formatLevel).filter(Boolean),
+    total: res.rows.length,
+  };
 }
 
 async function getRoleByCode(code) {
@@ -37,11 +62,28 @@ async function signup(payload, req) {
     avatarUrl,
     vehicle,
     social,
+    membershipLevelCode,
     agreementAccepted,
   } = payload;
 
   if (!agreementAccepted) {
     throw new AppError(400, 'AGREEMENT_REQUIRED', 'You must accept the terms and privacy policy');
+  }
+
+  const levelResolution = resolveSignupLevelCode(membershipLevelCode);
+  if (!levelResolution.ok) {
+    if (levelResolution.reason === 'LEVEL_REQUIRED') {
+      throw new AppError(
+        400,
+        'LEVEL_REQUIRED',
+        'Your Level is required. Choose a driving level below Pre-Marshall.',
+      );
+    }
+    throw new AppError(
+      400,
+      'LEVEL_NOT_ALLOWED',
+      'Selected level is not allowed at signup. Choose a level below Pre-Marshall.',
+    );
   }
 
   const existingUsername = await query(
@@ -64,9 +106,14 @@ async function signup(payload, req) {
     );
   }
 
-  const junior =
-    (await getMembershipLevelByCode('junior_1')) ||
-    (await getMembershipLevelByCode('junior'));
+  const startingLevel = await getMembershipLevelByCode(levelResolution.code);
+  if (!startingLevel) {
+    throw new AppError(
+      400,
+      'LEVEL_NOT_FOUND',
+      'Selected driving level is not available. Choose another level below Pre-Marshall.',
+    );
+  }
   const memberRole = await getRoleByCode('member');
 
   const { data: created, error } = await admin.auth.admin.createUser({
@@ -111,8 +158,15 @@ async function signup(payload, req) {
           nationality || null,
           gender || null,
           avatarUrl || null,
-          junior?.id || null,
+          startingLevel.id,
         ],
+      );
+
+      await client.query(
+        `INSERT INTO membership_history (
+           member_id, from_level_id, to_level_id, change_reason, changed_by
+         ) VALUES ($1, NULL, $2, 'signup_declared', $1)`,
+        [userId, startingLevel.id],
       );
 
       if (vehicle) {
@@ -171,7 +225,12 @@ async function signup(payload, req) {
     action: 'member.signup',
     entityType: 'member_profiles',
     entityId: userId,
-    metadata: { email, username, status: 'pending' },
+    metadata: {
+      email,
+      username,
+      status: 'pending',
+      membershipLevelCode: startingLevel.code,
+    },
     req,
   });
 
@@ -651,6 +710,7 @@ async function deleteAccount(userId, email, currentPassword, req) {
 
 module.exports = {
   signup,
+  listSignupLevels,
   login,
   me,
   requestPasswordReset,

@@ -5,13 +5,14 @@ import { api, buildQuery } from "@/lib/api";
 import { useAdminQuery } from "@/lib/useAdminQuery";
 import { queryKeys, stale } from "@/lib/queryKeys";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
-import type { Member, Paginated } from "@/lib/types";
+import type { MarshallSpecialization, Member, Paginated } from "@/lib/types";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { DataTable, type DataColumn } from "@/components/ui/DataTable";
 import { FilterBar, SearchInput } from "@/components/ui/FilterBar";
 import { RowActions } from "@/components/ui/RowActions";
 import { MemberDrawer } from "@/components/admin/MemberDrawer";
+import { SpecializationBadges } from "@/components/members/SpecializationBadges";
 
 type MarshallRow = Member & { roleLabels: string[] };
 
@@ -40,26 +41,40 @@ async function loadMarshalls(signal: AbortSignal) {
 }
 
 export default function MarshallsPage() {
-  const { data, error, loading, refreshing } = useAdminQuery(
+  const { data, error, loading, refreshing, setData } = useAdminQuery(
     queryKeys.members.marshalls(),
     loadMarshalls,
     { staleTime: stale.operational },
   );
+  const catalogQuery = useAdminQuery(
+    queryKeys.members.specializations(),
+    (signal) =>
+      api.get<{ items: MarshallSpecialization[] }>("/members/specializations", {
+        signal,
+      }),
+    { staleTime: stale.settings },
+  );
   const [q, setQ] = useState("");
   const debouncedQ = useDebouncedValue(q, 250);
+  const [specFilter, setSpecFilter] = useState("");
   const [drawerId, setDrawerId] = useState<string | null>(null);
 
   const rows = useMemo(() => {
     const all = data || [];
     const term = debouncedQ.trim().toLowerCase();
-    if (!term) return all;
-    return all.filter(
-      (m) =>
+    return all.filter((m) => {
+      if (specFilter) {
+        const codes = (m.marshallSpecializations || []).map((s) => s.code);
+        if (!codes.includes(specFilter)) return false;
+      }
+      if (!term) return true;
+      return (
         m.name.toLowerCase().includes(term) ||
         m.email.toLowerCase().includes(term) ||
-        m.username.toLowerCase().includes(term),
-    );
-  }, [data, debouncedQ]);
+        m.username.toLowerCase().includes(term)
+      );
+    });
+  }, [data, debouncedQ, specFilter]);
 
   const columns: DataColumn<MarshallRow>[] = [
     {
@@ -79,18 +94,24 @@ export default function MarshallsPage() {
     },
     {
       key: "roles",
-      header: "Roles",
+      header: "Club role",
       cell: (m) => m.roleLabels.join(", "),
+    },
+    {
+      key: "specializations",
+      header: "Specializations",
+      cell: (m) => (
+        <SpecializationBadges
+          items={m.marshallSpecializations}
+          emptyLabel="—"
+          dense
+        />
+      ),
     },
     {
       key: "membership",
       header: "Membership",
       cell: (m) => m.membership || "—",
-    },
-    {
-      key: "contact",
-      header: "Contact",
-      cell: (m) => <span className="text-sm">{m.email}</span>,
     },
     {
       key: "actions",
@@ -107,7 +128,7 @@ export default function MarshallsPage() {
     <div>
       <PageHeader
         title="Marshalls"
-        subtitle="Members with marshall or pre-marshall roles. Open a profile to manage permissions."
+        subtitle="Club roles stay separate from expertise specializations. Open a profile to assign both."
       />
 
       <DataTable
@@ -127,6 +148,19 @@ export default function MarshallsPage() {
               placeholder="Search marshalls…"
               className="max-w-sm min-w-[14rem] flex-1"
             />
+            <select
+              className="admin-input max-w-xs"
+              value={specFilter}
+              onChange={(e) => setSpecFilter(e.target.value)}
+              aria-label="Filter by specialization"
+            >
+              <option value="">All specializations</option>
+              {(catalogQuery.data?.items || []).map((spec) => (
+                <option key={spec.code} value={spec.code}>
+                  {spec.name}
+                </option>
+              ))}
+            </select>
           </FilterBar>
         }
       />
@@ -135,6 +169,21 @@ export default function MarshallsPage() {
         memberId={drawerId}
         open={Boolean(drawerId)}
         onClose={() => setDrawerId(null)}
+        onUpdated={(member) => {
+          setData((prev) =>
+            (prev || []).map((row) =>
+              row.id === member.id
+                ? {
+                    ...row,
+                    ...member,
+                    roleLabels: row.roleLabels,
+                    marshallSpecializations:
+                      member.marshallSpecializations ?? row.marshallSpecializations,
+                  }
+                : row,
+            ),
+          );
+        }}
       />
     </div>
   );

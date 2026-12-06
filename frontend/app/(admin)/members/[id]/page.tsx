@@ -15,6 +15,8 @@ import { Alert } from "@/components/ui/Alert";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/ui/StateBlock";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { ReputationPanel } from "@/components/members/ReputationPanel";
+import { SpecializationBadges } from "@/components/members/SpecializationBadges";
+import type { MarshallSpecialization } from "@/lib/types";
 
 function MemberDetailInner() {
   const params = useParams<{ id: string }>();
@@ -25,10 +27,19 @@ function MemberDetailInner() {
     (signal) => api.get<MemberDetail>(`/members/${id}`, { signal }),
     { staleTime: stale.operational },
   );
+  const catalogQuery = useAdminQuery(
+    queryKeys.members.specializations(),
+    (signal) =>
+      api.get<{ items: MarshallSpecialization[] }>("/members/specializations", {
+        signal,
+      }),
+    { staleTime: stale.settings },
+  );
   const [reason, setReason] = useState("");
   const [role, setRole] = useState("marshall");
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [specBusy, setSpecBusy] = useState(false);
 
   async function setStatus(status: string) {
     setBusy(true);
@@ -74,9 +85,43 @@ function MemberDetailInner() {
     }
   }
 
+  async function toggleSpecialization(code: string) {
+    if (!data) return;
+    const codes = new Set((data.roles || []).map((r) => r.code));
+    if (!codes.has("marshall") && !codes.has("pre_marshall")) return;
+    const nextCodes = new Set(
+      (data.marshallSpecializations || []).map((s) => s.code),
+    );
+    if (nextCodes.has(code)) nextCodes.delete(code);
+    else nextCodes.add(code);
+    setSpecBusy(true);
+    setMessage(null);
+    try {
+      await api.put(`/members/${id}/specializations`, {
+        specializationCodes: [...nextCodes],
+      });
+      setMessage("Specializations updated");
+      await afterMemberMutation(queryClient);
+    } catch (err) {
+      setMessage(
+        err instanceof ApiError ? err.message : "Failed to update specializations",
+      );
+    } finally {
+      setSpecBusy(false);
+    }
+  }
+
   if (loading) return <LoadingBlock />;
   if (error) return <ErrorBlock message={error} />;
   if (!data) return <EmptyBlock title="Member not found" />;
+
+  const roleCodes = new Set((data.roles || []).map((r) => r.code));
+  const isMarshallCapable =
+    roleCodes.has("marshall") || roleCodes.has("pre_marshall");
+  const selectedSpecCodes = new Set(
+    (data.marshallSpecializations || []).map((s) => s.code),
+  );
+  const catalog = catalogQuery.data?.items || [];
 
   return (
     <div>
@@ -277,6 +322,46 @@ function MemberDetailInner() {
                 Assign
               </button>
             </form>
+          </section>
+
+          <section className="panel p-6">
+            <h3 className="font-display m-0 text-xl">Marshall specializations</h3>
+            <p className="mt-2 mb-4 text-sm text-[var(--keepers-muted)]">
+              Expertise tags only — they never replace the club Marshall role or grant
+              privileges.
+            </p>
+            {!isMarshallCapable ? (
+              <p className="m-0 text-sm text-[var(--keepers-muted)]">
+                Assign Marshall or Pre-Marshall role before adding specializations.
+              </p>
+            ) : (
+              <>
+                <div className="mb-3">
+                  <SpecializationBadges
+                    items={data.marshallSpecializations}
+                    emptyLabel="No specializations assigned"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {catalog.map((spec) => {
+                    const selected = selectedSpecCodes.has(spec.code);
+                    return (
+                      <button
+                        key={spec.code}
+                        type="button"
+                        className={`btn btn-sm ${selected ? "btn-secondary" : "btn-ghost"}`}
+                        disabled={busy || specBusy}
+                        title={spec.description}
+                        aria-pressed={selected}
+                        onClick={() => void toggleSpecialization(spec.code)}
+                      >
+                        {selected ? `✓ ${spec.name}` : spec.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
           </section>
         </div>
       </div>

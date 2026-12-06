@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test __tests__/chatModeration.test.mjs __tests__/convoyOrder.test.mjs __tests__/attendanceStatus.test.mjs"
+    "test": "node --test __tests__/chatModeration.test.mjs __tests__/convoyOrder.test.mjs __tests__/attendanceStatus.test.mjs __tests__/marshallSpecializations.test.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.107.1",

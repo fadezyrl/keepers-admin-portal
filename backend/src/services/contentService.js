@@ -663,6 +663,24 @@ async function getContentVersions(userId) {
   );
 
   const row = res.rows[0] || {};
+  let academyManuals = null;
+  let academyLessons = null;
+  let academyProgress = null;
+  try {
+    const academyRes = await query(
+      `SELECT
+         (SELECT MAX(updated_at)::text FROM academy_manuals) AS academy_manuals,
+         (SELECT MAX(updated_at)::text FROM academy_lessons) AS academy_lessons,
+         (SELECT MAX(updated_at)::text FROM academy_member_progress WHERE user_id = $1) AS academy_progress`,
+      [userId],
+    );
+    academyManuals = academyRes.rows[0]?.academy_manuals || null;
+    academyLessons = academyRes.rows[0]?.academy_lessons || null;
+    academyProgress = academyRes.rows[0]?.academy_progress || null;
+  } catch {
+    // Migration 025 not applied yet — keep versions payload compatible.
+  }
+
   return {
     heroSlides: row.hero_slides || null,
     sponsors: row.sponsors || null,
@@ -681,6 +699,9 @@ async function getContentVersions(userId) {
     ratingCriteria: row.rating_criteria || null,
     ratings: row.ratings || null,
     tripMedia: row.trip_media || null,
+    academyManuals,
+    academyLessons,
+    academyProgress,
     checkedAt: new Date().toISOString(),
   };
 }

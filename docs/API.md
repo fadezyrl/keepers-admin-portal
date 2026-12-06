@@ -19,7 +19,8 @@ Auth header: `Authorization: Bearer <supabase_access_token>`
 ### Auth
 | Method | Path | Auth | Notes |
 |--------|------|------|-------|
-| POST | `/auth/signup` | No | Creates Auth user + pending profile |
+| POST | `/auth/signup` | No | Creates Auth user + pending profile. Requires `membershipLevelCode` (driving level below Pre-Marshall only) |
+| GET | `/auth/signup-levels` | No | Catalog of signup-eligible driving levels (ranks below Pre-Marshall) |
 | POST | `/auth/login` | No | Blocks pending/suspended/rejected |
 | GET | `/auth/me` | Yes | Full profile + roles/permissions |
 | POST | `/auth/forgot-password` | No | Supabase reset email (`redirectTo` / mobile deep link) |
@@ -82,3 +83,16 @@ Auth header: `Authorization: Bearer <supabase_access_token>`
 | GET | `/dashboard/roles` | |
 | GET | `/dashboard/membership-levels` | |
 | GET | `/health` | public |
+
+### Adventure Academy
+| Method | Path | Notes |
+|--------|------|-------|
+| GET | `/academy/media` | Signed short-lived PDF / page image (`path`, `exp`, `sig`) |
+| GET | `/academy/manuals` | Approved members (`academy.read`) |
+| GET | `/academy/manuals/:slug` | Manual + lessons + member progress |
+| GET | `/academy/manuals/:slug/lessons/:lessonSlug` | Lesson detail |
+| POST | `/academy/lessons/:lessonId/progress` | `{ status: not_started\|in_progress\|completed }` — upsert, unique per user+lesson |
+| GET | `/academy/admin/overview` | academy.manage / dashboard.read |
+| GET | `/academy/admin/progress` | Member learning progress monitor |
+| POST | `/academy/admin/manuals/:slug/publish` | `{ isPublished }` |
+| POST | `/academy/admin/lessons/:lessonId/publish` | `{ isPublished }` |

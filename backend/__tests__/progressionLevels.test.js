@@ -5,6 +5,9 @@ const {
   clubRoleForLevelCode,
   formatLevel,
   RANK_GROUP_LABELS,
+  SIGNUP_LEVEL_CODES,
+  isSignupAllowedLevelCode,
+  resolveSignupLevelCode,
 } = require('../src/services/progressionLevels');
 
 describe('progressionLevels', () => {
@@ -60,5 +63,25 @@ describe('progressionLevels', () => {
       'pre_marshall',
       'marshall',
     ]);
+  });
+
+  it('allows only the 15 levels below Pre-Marshall at signup', () => {
+    assert.equal(SIGNUP_LEVEL_CODES.length, 15);
+    assert.equal(SIGNUP_LEVEL_CODES[0], 'junior_1');
+    assert.equal(SIGNUP_LEVEL_CODES[14], 'advanced_plus_3');
+    assert.equal(isSignupAllowedLevelCode('advanced_plus_3'), true);
+    assert.equal(isSignupAllowedLevelCode('Junior 2'), true);
+    assert.equal(isSignupAllowedLevelCode('pre_marshall_1'), false);
+    assert.equal(isSignupAllowedLevelCode('Pre-Marshall 1'), false);
+    assert.equal(isSignupAllowedLevelCode('marshall_1'), false);
+    assert.equal(isSignupAllowedLevelCode('marshall_3'), false);
+  });
+
+  it('rejects restricted ranks via resolveSignupLevelCode', () => {
+    assert.equal(resolveSignupLevelCode('intermediate_2').ok, true);
+    assert.equal(resolveSignupLevelCode('intermediate_2').code, 'intermediate_2');
+    assert.equal(resolveSignupLevelCode('').reason, 'LEVEL_REQUIRED');
+    assert.equal(resolveSignupLevelCode('pre_marshall_2').reason, 'LEVEL_NOT_ALLOWED');
+    assert.equal(resolveSignupLevelCode('marshall_1').reason, 'LEVEL_NOT_ALLOWED');
   });
 });

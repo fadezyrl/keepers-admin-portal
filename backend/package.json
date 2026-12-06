@@ -10,7 +10,7 @@
     "inspect-db": "node scripts/inspect-db.js",
     "seed:admin": "node scripts/seed-admin.js",
     "seed:demo": "node scripts/seed-demo-content.js",
-    "test": "node --test __tests__/deviceTokenService.test.js __tests__/notificationService.test.js __tests__/vehicleReadinessService.test.js __tests__/progressionLevels.test.js __tests__/rolePromotionService.test.js __tests__/contentMediaReplace.test.js __tests__/chatModerationService.test.js __tests__/chatBlockFilter.test.js __tests__/chatModerationSchemas.test.js __tests__/chatSoftDelete.test.js __tests__/convoyService.test.js __tests__/attendanceStatus.test.js __tests__/reputationDimensions.test.js __tests__/reviewService.test.js __tests__/celebrationService.test.js __tests__/integrationHardening.test.js __tests__/accountDeletionRequestService.test.js"
+    "test": "node --test __tests__/deviceTokenService.test.js __tests__/notificationService.test.js __tests__/vehicleReadinessService.test.js __tests__/progressionLevels.test.js __tests__/rolePromotionService.test.js __tests__/contentMediaReplace.test.js __tests__/chatModerationService.test.js __tests__/chatBlockFilter.test.js __tests__/chatModerationSchemas.test.js __tests__/chatSoftDelete.test.js __tests__/convoyService.test.js __tests__/attendanceStatus.test.js __tests__/reputationDimensions.test.js __tests__/reviewService.test.js __tests__/celebrationService.test.js __tests__/integrationHardening.test.js __tests__/accountDeletionRequestService.test.js __tests__/marshallSpecializationService.test.js __tests__/academyService.test.js"
   },
   "keywords": [
     "keepers",
@@ -40,6 +40,9 @@
     "zod": "^4.1.12"
   },
   "devDependencies": {
-    "nodemon": "^3.1.11"
+    "@napi-rs/canvas": "^1.2.1",
+    "nodemon": "^3.1.11",
+    "pdfjs-dist": "^4.10.38",
+    "sharp": "^0.35.6"
   }
 }

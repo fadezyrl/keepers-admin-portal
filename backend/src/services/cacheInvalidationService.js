@@ -141,6 +141,12 @@ const presets = {
     invalidateCache({ tags: ['documents'], paths: ['/documents'], reason }),
   events: (reason) =>
     invalidateCache({ tags: ['events'], paths: ['/events'], reason }),
+  academy: (reason) =>
+    invalidateCache({
+      tags: ['academy'],
+      paths: ['/academy'],
+      reason,
+    }),
   settings: (reason) =>
     invalidateCache({
       tags: ['settings'],

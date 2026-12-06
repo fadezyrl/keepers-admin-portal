@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { BrandLogo } from "@/components/BrandLogo";
 import DeleteAccountForm from "./DeleteAccountForm";
 
 export const metadata: Metadata = {
@@ -30,17 +31,7 @@ export default function DeleteAccountPage() {
       }}
     >
       <article style={{ maxWidth: 640, margin: "0 auto" }}>
-        <p
-          style={{
-            margin: 0,
-            letterSpacing: "0.22em",
-            textTransform: "uppercase",
-            fontSize: 11,
-            color: "#A9A49B",
-          }}
-        >
-          Keepers Adventures
-        </p>
+        <BrandLogo variant="wordmark" tone="dark" height={20} />
         <h1
           style={{
             margin: "1rem 0 0.5rem",

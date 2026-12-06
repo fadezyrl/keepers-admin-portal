@@ -44,6 +44,14 @@ const accountDeletionConfirmLimiter = rateLimit({
   },
 });
 
+router.get(
+  '/signup-levels',
+  asyncHandler(async (_req, res) => {
+    const data = await authService.listSignupLevels();
+    return ok(res, data);
+  }),
+);
+
 router.post(
   '/signup',
   validate(signupSchema),

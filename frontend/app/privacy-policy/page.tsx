@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { BrandLogo } from "@/components/BrandLogo";
 
 export const metadata: Metadata = {
   title: "Privacy Policy — Keepers Adventures",
@@ -28,17 +29,7 @@ export default function PrivacyPolicyPage() {
       }}
     >
       <article style={{ maxWidth: 640, margin: "0 auto" }}>
-        <p
-          style={{
-            margin: 0,
-            letterSpacing: "0.22em",
-            textTransform: "uppercase",
-            fontSize: 11,
-            color: "#A9A49B",
-          }}
-        >
-          Keepers Adventures
-        </p>
+        <BrandLogo variant="wordmark" tone="dark" height={20} />
         <h1
           style={{
             margin: "1rem 0 0.5rem",
@@ -51,7 +42,7 @@ export default function PrivacyPolicyPage() {
           Privacy Policy
         </h1>
         <p style={{ margin: 0, color: "#A9A49B", fontSize: 14 }}>
-          Last updated: 23 November 2026
+          Last updated: 5 December 2026
         </p>
 
         <Section title="Overview">
@@ -66,9 +57,12 @@ export default function PrivacyPolicyPage() {
           contacts, notification preferences, and basic app settings such as
           display mode. When you use trip chat we process message content and
           media you send (photos, video, voice). Device tokens are used to
-          deliver push notifications. Camera, photo library, microphone, and
-          calendar access are requested only for features that need them
-          (profile/vehicle photos, voice messages, adding trip dates).
+          deliver push notifications. Camera and microphone access are requested
+          only for capture features (profile/vehicle photos, trip media, chat
+          attachments, voice messages). When you choose an existing photo or
+          video, the system photo picker is used so the app does not need broad
+          access to your media library. Calendar access is requested only to add
+          trip dates.
         </Section>
 
         <Section title="How information is used">

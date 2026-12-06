@@ -16,6 +16,8 @@ import { DrawerSkeleton } from "@/components/ui/Skeleton";
 import { FormField } from "@/components/ui/FormField";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { PermanentDeleteMemberDialog } from "@/components/admin/PermanentDeleteMemberDialog";
+import { SpecializationBadges } from "@/components/members/SpecializationBadges";
+import type { MarshallSpecialization } from "@/lib/types";
 
 const QUICK_ROLES = [
   { code: "member", label: "Member" },
@@ -45,6 +47,7 @@ export function MemberDrawer({
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [roleBusy, setRoleBusy] = useState(false);
+  const [specBusy, setSpecBusy] = useState(false);
   const [confirmDeactivate, setConfirmDeactivate] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
 
@@ -54,6 +57,14 @@ export function MemberDrawer({
     (signal) => api.get<MemberDetail>(`/members/${memberId}`, { signal }),
     { staleTime: stale.operational, enabled: active },
   );
+  const catalogQuery = useAdminQuery(
+    queryKeys.members.specializations(),
+    (signal) =>
+      api.get<{ items: MarshallSpecialization[] }>("/members/specializations", {
+        signal,
+      }),
+    { staleTime: stale.settings, enabled: active },
+  );
   const setData = query.setData;
 
   const data = active && query.data?.id === memberId ? query.data : null;
@@ -61,6 +72,12 @@ export function MemberDrawer({
   const loading = active && !data && !error;
   const roleCodes = new Set((data?.roles || []).map((r) => r.code));
   const isDeleted = data?.status === "deleted";
+  const isMarshallCapable =
+    roleCodes.has("marshall") || roleCodes.has("pre_marshall");
+  const selectedSpecCodes = new Set(
+    (data?.marshallSpecializations || []).map((s) => s.code),
+  );
+  const catalog = catalogQuery.data?.items || [];
 
   function emitUpdated(next: MemberDetail) {
     onUpdated?.({
@@ -78,9 +95,38 @@ export function MemberDrawer({
       membership: next.membership,
       membershipCode: next.membershipCode,
       roles: next.roles,
+      marshallSpecializations: next.marshallSpecializations,
       vehicle: next.vehicle,
       createdAt: next.createdAt,
     });
+  }
+
+  async function toggleSpecialization(code: string) {
+    if (!memberId || !data || !isMarshallCapable || isDeleted) return;
+    const nextCodes = new Set(selectedSpecCodes);
+    if (nextCodes.has(code)) nextCodes.delete(code);
+    else nextCodes.add(code);
+    setSpecBusy(true);
+    try {
+      const res = await api.put<{ items: MarshallSpecialization[] }>(
+        `/members/${memberId}/specializations`,
+        { specializationCodes: [...nextCodes] },
+      );
+      const next = {
+        ...data,
+        marshallSpecializations: res.items || [],
+      };
+      setData(next);
+      emitUpdated(next);
+      await afterMemberMutation(queryClient);
+      toast.success("Specializations updated");
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError ? err.message : "Failed to update specializations",
+      );
+    } finally {
+      setSpecBusy(false);
+    }
   }
 
   async function setStatus(status: string) {
@@ -272,6 +318,48 @@ export function MemberDrawer({
                   ))}
                 </div>
               ) : null}
+            </div>
+
+            <div>
+              <p className="form-label">Marshall specializations</p>
+              <p className="m-0 mb-3 text-sm text-[var(--keepers-muted)]">
+                Expertise tags only — they never replace the club Marshall role or grant
+                privileges.
+              </p>
+              {!isMarshallCapable ? (
+                <p className="m-0 text-sm text-[var(--keepers-muted)]">
+                  Assign Marshall or Pre-Marshall role before adding specializations.
+                </p>
+              ) : (
+                <>
+                  <div className="mb-3">
+                    <SpecializationBadges
+                      items={data.marshallSpecializations}
+                      emptyLabel="No specializations assigned"
+                    />
+                  </div>
+                  {!isDeleted ? (
+                    <div className="flex flex-wrap gap-2">
+                      {catalog.map((spec) => {
+                        const selected = selectedSpecCodes.has(spec.code);
+                        return (
+                          <button
+                            key={spec.code}
+                            type="button"
+                            className={`btn btn-sm ${selected ? "btn-secondary" : "btn-ghost"}`}
+                            disabled={specBusy}
+                            title={spec.description}
+                            aria-pressed={selected}
+                            onClick={() => void toggleSpecialization(spec.code)}
+                          >
+                            {selected ? `✓ ${spec.name}` : spec.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </>
+              )}
             </div>
 
             {data.bio ? (

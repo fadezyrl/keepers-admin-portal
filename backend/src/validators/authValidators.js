@@ -31,6 +31,8 @@ const signupSchema = z.object({
       tiktok: z.string().optional(),
     })
     .optional(),
+  /** Required driving level code below Pre-Marshall (e.g. junior_1, advanced_plus_2). */
+  membershipLevelCode: z.string().min(1).max(64),
   agreementAccepted: z.boolean(),
 });
 

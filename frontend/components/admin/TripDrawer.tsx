@@ -15,7 +15,11 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { DrawerSkeleton } from "@/components/ui/Skeleton";
 import { FormField } from "@/components/ui/FormField";
 import { MediaPicker } from "@/components/ui/MediaPicker";
-import { TRIP_CATEGORIES } from "@/lib/tripCategories";
+import {
+  normalizeTripCategories,
+  type TripCategory,
+} from "@/lib/tripCategories";
+import { CategoryMultiSelect } from "@/components/admin/CategoryMultiSelect";
 import { parseMapsUrl } from "@/lib/mapsLinks";
 
 type ProgressionHierarchy = {
@@ -37,7 +41,7 @@ const emptyForm = {
   locationLabel: "",
   mapsLink: "",
   requiredMembershipCode: "junior_1",
-  category: "Trips & Events",
+  categories: ["Events"] as TripCategory[],
   maxParticipants: "20",
   coverImage: "",
   publish: false,
@@ -79,7 +83,8 @@ export function TripCreateDrawer({
         description: form.description || undefined,
         meetingPoint: form.meetingPoint || undefined,
         requiredMembershipCode: form.requiredMembershipCode,
-        category: form.category,
+        categories: form.categories,
+        category: form.categories[0],
         maxParticipants: Number(form.maxParticipants) || 20,
         coverImage: form.coverImage.trim() || undefined,
         publish: form.publish,
@@ -181,19 +186,12 @@ export function TripCreateDrawer({
             Members at this level or higher can join.
           </p>
         </FormField>
-        <FormField label="Category">
-          <select
-            className="admin-select"
-            required
-            value={form.category}
-            onChange={(e) => setForm({ ...form, category: e.target.value })}
-          >
-            {TRIP_CATEGORIES.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
+        <FormField label="Categories" className="sm:col-span-2">
+          <CategoryMultiSelect
+            value={form.categories}
+            onChange={(categories) => setForm({ ...form, categories })}
+            disabled={busy}
+          />
         </FormField>
         <FormField label="Max participants">
           <input
@@ -276,7 +274,7 @@ export function TripQuickDrawer({
     locationLabel: "",
     mapsLink: "",
     description: "",
-    category: "Trips & Events",
+    categories: ["Events"] as TripCategory[],
     requiredMembershipCode: "junior_1",
     coverImage: "",
   });
@@ -318,7 +316,7 @@ export function TripQuickDrawer({
           ? `https://www.google.com/maps/search/?api=1&query=${data.location.latitude},${data.location.longitude}`
           : "",
       description: data.description || "",
-      category: data.category || "Trips & Events",
+      categories: normalizeTripCategories(data.categories, data.category || "Events"),
       requiredMembershipCode: data.requiredMembershipCode || "junior_1",
       coverImage: data.coverImage || "",
     });
@@ -356,7 +354,8 @@ export function TripQuickDrawer({
         destination: edit.destination.trim(),
         meetingPoint: edit.meetingPoint || "",
         description: edit.description || "",
-        category: edit.category,
+        categories: edit.categories,
+        category: edit.categories[0],
         requiredMembershipCode: edit.requiredMembershipCode,
         coverImage: edit.coverImage.trim() || undefined,
         location: {
@@ -492,18 +491,12 @@ export function TripQuickDrawer({
                 placeholder="Paste Google Maps link"
               />
             </FormField>
-            <FormField label="Category">
-              <select
-                className="admin-select"
-                value={edit.category}
-                onChange={(e) => setEdit({ ...edit, category: e.target.value })}
-              >
-                {TRIP_CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+            <FormField label="Categories" className="sm:col-span-2">
+              <CategoryMultiSelect
+                value={edit.categories}
+                onChange={(categories) => setEdit({ ...edit, categories })}
+                disabled={busy}
+              />
             </FormField>
             <FormField label="Required driving level">
               <select

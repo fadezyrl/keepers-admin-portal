@@ -76,6 +76,33 @@ Adds:
 - Hashed verification tokens, expiry, and status lifecycle (`pending_verification` → `completed` / `failed` / …)
 - RLS enabled (API uses service DB role)
 
+## 023_marshall_specializations.sql
+
+Adds:
+
+- `marshall_specializations` catalog (Oman, Saudi, Mountain, Camping, Desert, Professor, Explorer)
+- `marshall_specialization_assignments` many-to-many join (Admin-managed)
+- Does not alter club roles, permissions, or promotion rules
+
+## 024_trip_category_assignments.sql
+
+Adds:
+
+- `trip_categories` catalog (6 official Keepers trip categories with stable `code`)
+- `trip_category_assignments` many-to-many join
+- Remaps legacy `Camping Drives` → `Campings`, `Trips & Events` → `Events`
+- Backfills assignments from denormalized `trips.category`
+- Keeps `trips.category` as primary/display label for compatibility
+
+## 025_academy.sql
+
+Adds:
+
+- `academy_manuals`, `academy_lessons`, `academy_member_progress` (unique user+lesson)
+- Permissions `academy.read` (all club roles) and `academy.manage` (admin / super_admin)
+- RLS policies for published content + own progress
+- Curriculum rows for Vol. 01 are upserted on first Academy API access (`academyService.bootstrapCurriculum`)
+
 ## Verify
 
 ```bash

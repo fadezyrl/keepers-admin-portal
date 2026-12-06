@@ -40,6 +40,7 @@ const NAV_GROUPS = [
       { href: "/sponsors", label: "Sponsors" },
       { href: "/announcements", label: "Announcements" },
       { href: "/documents", label: "Documents" },
+      { href: "/academy", label: "Adventure Academy" },
     ],
   },
   {
@@ -78,12 +79,12 @@ export function Sidebar({
       <div className="flex items-start justify-between gap-2 border-b border-white/10 px-4 py-5">
         <div className="min-w-0">
           {collapsed ? (
-            <div className="w-10 overflow-hidden">
-              <BrandLogo tone="dark" height={20} />
+            <div className="flex w-10 justify-center overflow-hidden">
+              <BrandLogo variant="emblem" tone="dark" height={28} />
             </div>
           ) : (
             <>
-              <BrandLogo tone="dark" height={28} />
+              <BrandLogo variant="wordmark" tone="dark" height={22} />
               <p className="mt-2 text-[0.65rem] tracking-[0.22em] uppercase text-keepers-stone">
                 Admin
               </p>

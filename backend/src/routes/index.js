@@ -9,6 +9,7 @@ const dashboardRoutes = require('./dashboardRoutes');
 const eventRoutes = require('./eventRoutes');
 const chatRoutes = require('./chatRoutes');
 const progressionRoutes = require('./progressionRoutes');
+const academyRoutes = require('./academyRoutes');
 const {
   isFirebaseReady,
   getFirebaseInitError,
@@ -40,5 +41,6 @@ router.use('/events', eventRoutes);
 router.use('/dashboard', dashboardRoutes);
 router.use('/chat', chatRoutes);
 router.use('/progression', progressionRoutes);
+router.use('/academy', academyRoutes);
 
 module.exports = router;

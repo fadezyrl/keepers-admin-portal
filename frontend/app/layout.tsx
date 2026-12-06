@@ -19,8 +19,11 @@ export const metadata: Metadata = {
   title: "Keepers Adventures Admin",
   description: "Administration portal for Keepers Adventures",
   icons: {
-    icon: "/brand/logo-dark.png",
-    apple: "/brand/logo-dark.png",
+    icon: [
+      { url: "/brand/favicon-dark.png", type: "image/png" },
+      { url: "/brand/favicon.png", type: "image/png" },
+    ],
+    apple: "/brand/apple-touch-icon.png",
   },
 };
 

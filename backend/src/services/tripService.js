@@ -26,9 +26,123 @@ const {
 } = require('./attendanceStatus');
 const {
   TRIP_CATEGORIES,
+  TRIP_CATEGORY_CATALOG,
   assertTripCategory,
+  assertTripCategories,
   inferCategoryFromLegacy,
+  normalizeTripCategoryName,
 } = require('../constants/tripCategories');
+
+async function resolveCategoryIdsByNames(client, names) {
+  const unique = [...new Set((names || []).map((n) => String(n).trim()).filter(Boolean))];
+  if (!unique.length) return [];
+  const runner = client?.query ? client : { query };
+  const res = await runner.query(
+    `SELECT id, name FROM trip_categories
+     WHERE is_active = TRUE AND name = ANY($1::text[])
+     ORDER BY display_order ASC, name ASC`,
+    [unique],
+  );
+  if (res.rows.length !== unique.length) {
+    const found = new Set(res.rows.map((r) => r.name));
+    const missing = unique.filter((n) => !found.has(n));
+    throw new AppError(
+      400,
+      'VALIDATION_ERROR',
+      `Unknown trip category: ${missing.join(', ')}`,
+    );
+  }
+  // Preserve caller order
+  const byName = new Map(res.rows.map((r) => [r.name, r.id]));
+  return unique.map((name) => byName.get(name));
+}
+
+async function syncTripCategoryAssignments(tripId, categoryNames, client = null) {
+  const runner = client?.query ? client : { query };
+  const ids = await resolveCategoryIdsByNames(runner, categoryNames);
+  await runner.query(`DELETE FROM trip_category_assignments WHERE trip_id = $1`, [
+    tripId,
+  ]);
+  for (const categoryId of ids) {
+    await runner.query(
+      `INSERT INTO trip_category_assignments (trip_id, category_id)
+       VALUES ($1, $2)
+       ON CONFLICT (trip_id, category_id) DO NOTHING`,
+      [tripId, categoryId],
+    );
+  }
+  const primary = categoryNames[0] || 'Events';
+  await runner.query(`UPDATE trips SET category = $1 WHERE id = $2`, [
+    primary,
+    tripId,
+  ]);
+  return categoryNames;
+}
+
+async function loadCategoriesByTripIds(tripIds) {
+  const map = new Map();
+  if (!tripIds?.length) return map;
+  const res = await query(
+    `SELECT a.trip_id, c.code, c.name, c.description, c.display_order
+     FROM trip_category_assignments a
+     JOIN trip_categories c ON c.id = a.category_id
+     WHERE a.trip_id = ANY($1::uuid[]) AND c.is_active = TRUE
+     ORDER BY c.display_order ASC, c.name ASC`,
+    [tripIds],
+  );
+  for (const row of res.rows) {
+    const list = map.get(row.trip_id) || [];
+    list.push({
+      code: row.code,
+      name: row.name,
+      description: row.description || '',
+    });
+    map.set(row.trip_id, list);
+  }
+  return map;
+}
+
+function parseCategoryFilter({ category, categories }) {
+  const raw = [];
+  if (Array.isArray(categories)) raw.push(...categories);
+  else if (typeof categories === 'string' && categories.trim()) {
+    raw.push(
+      ...categories
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    );
+  }
+  if (category) raw.push(category);
+
+  const unique = [];
+  const seen = new Set();
+  for (const item of raw) {
+    const name = normalizeTripCategoryName(item);
+    if (!name || seen.has(name)) continue;
+    if (!TRIP_CATEGORIES.includes(name)) {
+      throw new AppError(
+        400,
+        'VALIDATION_ERROR',
+        `Invalid drive category. Allowed: ${TRIP_CATEGORIES.join(', ')}`,
+      );
+    }
+    seen.add(name);
+    unique.push(name);
+  }
+  return unique;
+}
+
+function listTripCategoryCatalog() {
+  return {
+    items: TRIP_CATEGORY_CATALOG.map((item) => ({
+      code: item.code,
+      name: item.name,
+      description: item.description,
+      displayOrder: item.displayOrder,
+    })),
+  };
+}
 
 async function syncConvoyAfterRegistration(tripId, userId, status) {
   try {
@@ -113,12 +227,30 @@ function canViewManagedParticipants(row, actor, userId) {
   return Boolean(userId && row.organizer_id === userId);
 }
 
-async function mapTrip(row, { userId = null, actor = null } = {}) {
+async function mapTrip(row, { userId = null, actor = null, categoriesByTrip = null } = {}) {
   const media = await query(
     `SELECT id, media_type, public_url, thumbnail_url, caption, display_order
      FROM trip_media WHERE trip_id = $1 AND deleted_at IS NULL ORDER BY display_order, created_at`,
     [row.id],
   );
+
+  let categoryRows = categoriesByTrip?.get(row.id) || null;
+  if (!categoryRows) {
+    const loaded = await loadCategoriesByTripIds([row.id]);
+    categoryRows = loaded.get(row.id) || [];
+  }
+  const categoryNames = categoryRows.map((c) => c.name);
+  const primaryCategory =
+    categoryNames[0] ||
+    normalizeTripCategoryName(row.category) ||
+    inferCategoryFromLegacy({
+      tripType: row.trip_type,
+      title: row.title,
+      destination: row.destination,
+    });
+  if (!categoryNames.length && primaryCategory) {
+    categoryNames.push(primaryCategory);
+  }
 
   const counts = await query(
     `SELECT
@@ -223,14 +355,12 @@ async function mapTrip(row, { userId = null, actor = null } = {}) {
     date: toDateOnly(row.trip_date),
     time: row.trip_time,
     difficulty: row.difficulty,
-    category:
-      row.category ||
-      inferCategoryFromLegacy({
-        tripType: row.trip_type,
-        title: row.title,
-        destination: row.destination,
-      }),
-    tripType: row.trip_type || row.category || null,
+    category: primaryCategory,
+    categories: categoryNames,
+    categoryDetails: categoryRows.length
+      ? categoryRows
+      : [{ code: null, name: primaryCategory, description: '' }],
+    tripType: row.trip_type || primaryCategory || null,
     requiredMembership:
       row.required_membership_display_name ||
       row.required_membership_name ||
@@ -367,6 +497,7 @@ async function listTrips({
   q,
   status,
   category,
+  categories,
   from,
   to,
   userId,
@@ -390,15 +521,20 @@ async function listTrips({
       `(t.title ILIKE $${params.length} OR t.destination ILIKE $${params.length} OR t.description ILIKE $${params.length})`,
     );
   }
-  if (category) {
-    try {
-      assertTripCategory(category, { required: true });
-    } catch (err) {
-      throw new AppError(400, err.code || 'VALIDATION_ERROR', err.message);
-    }
-    params.push(category);
-    where.push(`t.category = $${params.length}`);
+
+  const categoryFilter = parseCategoryFilter({ category, categories });
+  if (categoryFilter.length) {
+    params.push(categoryFilter);
+    where.push(`EXISTS (
+      SELECT 1
+      FROM trip_category_assignments tca
+      JOIN trip_categories tc ON tc.id = tca.category_id
+      WHERE tca.trip_id = t.id
+        AND tc.is_active = TRUE
+        AND tc.name = ANY($${params.length}::text[])
+    )`);
   }
+
   if (from) {
     params.push(from);
     where.push(`t.trip_date >= $${params.length}`);
@@ -432,9 +568,12 @@ async function listTrips({
     params,
   );
 
+  const categoriesByTrip = await loadCategoriesByTripIds(
+    result.rows.map((row) => row.id),
+  );
   const items = [];
   for (const row of result.rows) {
-    items.push(await mapTrip(row, { userId }));
+    items.push(await mapTrip(row, { userId, categoriesByTrip }));
   }
   return { items, pagination: { page, limit } };
 }
@@ -466,12 +605,13 @@ async function createTrip(payload, actor, req) {
   const organizerId = payload.organizerId || actor.id;
   const tripTime = normalizeTripTime(payload.time);
 
-  let category;
+  let categoryNames;
   try {
-    category = assertTripCategory(payload.category, { required: true });
+    categoryNames = assertTripCategories(payload, { required: true });
   } catch (err) {
     throw new AppError(400, err.code || 'VALIDATION_ERROR', err.message);
   }
+  const category = categoryNames[0];
   const tripType = payload.tripType || category;
 
   const res = await query(
@@ -513,6 +653,16 @@ async function createTrip(payload, actor, req) {
 
   const tripId = res.rows[0].id;
 
+  try {
+    await syncTripCategoryAssignments(tripId, categoryNames);
+  } catch (err) {
+    throw new AppError(
+      err.status || 400,
+      err.code || 'VALIDATION_ERROR',
+      err.message || 'Unable to assign trip categories',
+    );
+  }
+
   if (Array.isArray(payload.gallery)) {
     let order = 0;
     for (const url of payload.gallery) {
@@ -541,7 +691,7 @@ async function createTrip(payload, actor, req) {
     action: 'trip.create',
     entityType: 'trips',
     entityId: tripId,
-    metadata: { status },
+    metadata: { status, categories: categoryNames },
     req,
   });
 
@@ -599,14 +749,18 @@ async function updateTrip(id, payload, actor, req) {
     }
   }
 
-  let nextCategory = null;
-  if (payload.category != null && payload.category !== '') {
+  let nextCategoryNames = null;
+  if (
+    payload.categories != null ||
+    (payload.category != null && payload.category !== '')
+  ) {
     try {
-      nextCategory = assertTripCategory(payload.category, { required: true });
+      nextCategoryNames = assertTripCategories(payload, { required: true });
     } catch (err) {
       throw new AppError(400, err.code || 'VALIDATION_ERROR', err.message);
     }
   }
+  const nextCategory = nextCategoryNames ? nextCategoryNames[0] : null;
   const nextTripType =
     payload.tripType ?? (nextCategory != null ? nextCategory : null);
 
@@ -666,6 +820,18 @@ async function updateTrip(id, payload, actor, req) {
     ],
   );
 
+  if (nextCategoryNames) {
+    try {
+      await syncTripCategoryAssignments(id, nextCategoryNames);
+    } catch (err) {
+      throw new AppError(
+        err.status || 400,
+        err.code || 'VALIDATION_ERROR',
+        err.message || 'Unable to update trip categories',
+      );
+    }
+  }
+
   if (Array.isArray(payload.gallery)) {
     for (const url of payload.gallery) {
       await addTripMedia(id, { url, mediaType: isVideoUrl(url) ? 'video' : 'image' }, actor);
@@ -698,6 +864,7 @@ async function updateTrip(id, payload, actor, req) {
     action: 'trip.update',
     entityType: 'trips',
     entityId: id,
+    metadata: nextCategoryNames ? { categories: nextCategoryNames } : undefined,
     req,
   });
 
@@ -1887,6 +2054,9 @@ module.exports = {
   getTripRow,
   listActiveRequirements,
   TRIP_CATEGORIES,
+  TRIP_CATEGORY_CATALOG,
+  listTripCategoryCatalog,
+  syncTripCategoryAssignments,
 };
 
 async function listRegistrations({

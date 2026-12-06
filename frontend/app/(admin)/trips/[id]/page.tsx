@@ -14,9 +14,13 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { Alert } from "@/components/ui/Alert";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/ui/StateBlock";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { TRIP_CATEGORIES } from "@/lib/tripCategories";
+import {
+  normalizeTripCategories,
+  type TripCategory,
+} from "@/lib/tripCategories";
 import { mapsSearchUrl, parseMapsUrl } from "@/lib/mapsLinks";
 import { TripConvoyPanel } from "@/components/admin/TripConvoyPanel";
+import { CategoryMultiSelect } from "@/components/admin/CategoryMultiSelect";
 import {
   ATTENDANCE_STATUSES,
   labelForAttendanceStatus,
@@ -48,6 +52,7 @@ function TripDetailInner() {
   );
   const levelGroups = levelsQuery.data?.groups || [];
   const [message, setMessage] = useState<string | null>(null);
+  const [categories, setCategories] = useState<TripCategory[]>(["Events"]);
   const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState("");
   const [coverImage, setCoverImage] = useState("");
@@ -243,7 +248,8 @@ function TripDetailInner() {
         description: String(fd.get("description") || ""),
         destination: String(fd.get("destination") || data.destination),
         meetingPoint: String(fd.get("meetingPoint") || ""),
-        category: String(fd.get("category") || data.category || "Trips & Events"),
+        categories,
+        category: categories[0],
         requiredMembershipCode: String(
           fd.get("requiredMembershipCode") ||
             data.requiredMembershipCode ||
@@ -294,6 +300,13 @@ function TripDetailInner() {
       setCoverImage(data.coverImage);
     }
   }, [data?.coverImage]);
+
+  useEffect(() => {
+    if (!data) return;
+    setCategories(
+      normalizeTripCategories(data.categories, data.category || "Events"),
+    );
+  }, [data]);
 
   if (loading) return <LoadingBlock />;
   if (error) return <ErrorBlock message={error} />;
@@ -393,21 +406,15 @@ function TripDetailInner() {
                 Open in Google Maps
               </a>
             </label>
-            <label className="block">
+            <label className="block sm:col-span-2">
               <span className="mb-2 block text-[0.68rem] tracking-[0.14em] uppercase text-[var(--keepers-muted)]">
-                Category
+                Categories
               </span>
-              <select
-                className="admin-select"
-                name="category"
-                defaultValue={data.category || "Trips & Events"}
-              >
-                {TRIP_CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+              <CategoryMultiSelect
+                value={categories}
+                onChange={setCategories}
+                disabled={busy}
+              />
             </label>
             <label className="block">
               <span className="mb-2 block text-[0.68rem] tracking-[0.14em] uppercase text-[var(--keepers-muted)]">

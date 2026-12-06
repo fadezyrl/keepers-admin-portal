@@ -6,54 +6,84 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const {
   TRIP_CATEGORIES,
+  TRIP_CATEGORY_CATALOG,
   isValidTripCategory,
   inferCategoryFromLegacy,
   assertTripCategory,
+  assertTripCategories,
+  normalizeTripCategoryName,
 } = require('../src/constants/tripCategories');
 
 describe('tripCategories', () => {
-  it('exposes exactly four canonical categories', () => {
+  it('exposes exactly six official categories', () => {
     assert.deepEqual(TRIP_CATEGORIES, [
       'Desert Drives',
-      'Camping Drives',
       'Mountain Drives',
-      'Trips & Events',
+      'Campings',
+      'Off-Road Classes',
+      'Cross-Countries Trips',
+      'Events',
     ]);
+    assert.equal(TRIP_CATEGORY_CATALOG.length, 6);
   });
 
-  it('validates known categories', () => {
+  it('validates known categories and remaps legacy labels', () => {
     assert.equal(isValidTripCategory('Desert Drives'), true);
+    assert.equal(isValidTripCategory('Campings'), true);
+    assert.equal(isValidTripCategory('Camping Drives'), true);
+    assert.equal(isValidTripCategory('Trips & Events'), true);
     assert.equal(isValidTripCategory('Night Drive'), false);
+    assert.equal(normalizeTripCategoryName('Camping Drives'), 'Campings');
+    assert.equal(normalizeTripCategoryName('Trips & Events'), 'Events');
   });
 
-  it('infers desert / camping / mountain safely', () => {
+  it('infers desert / camping / mountain / classes safely', () => {
     assert.equal(
       inferCategoryFromLegacy({ tripType: 'Desert Expedition' }),
       'Desert Drives',
     );
     assert.equal(
       inferCategoryFromLegacy({ title: 'Overnight Camp Liwa' }),
-      'Camping Drives',
+      'Campings',
     );
     assert.equal(
       inferCategoryFromLegacy({ tripType: 'Mountain Traverse' }),
       'Mountain Drives',
     );
+    assert.equal(
+      inferCategoryFromLegacy({ title: 'Off-road training clinic' }),
+      'Off-Road Classes',
+    );
   });
 
-  it('falls back to Trips & Events for ambiguous legacy rows', () => {
+  it('falls back to Events for ambiguous legacy rows', () => {
     assert.equal(
       inferCategoryFromLegacy({ tripType: 'Night Drive' }),
-      'Trips & Events',
+      'Events',
     );
-    assert.equal(
-      inferCategoryFromLegacy({ tripType: 'Crossing' }),
-      'Trips & Events',
-    );
+    assert.equal(inferCategoryFromLegacy({ tripType: 'Crossing' }), 'Events');
   });
 
-  it('assertTripCategory rejects invalid values', () => {
+  it('assertTripCategory rejects invalid values and remaps legacy', () => {
     assert.throws(() => assertTripCategory('Beach'), /Invalid drive category/);
-    assert.equal(assertTripCategory('Trips & Events'), 'Trips & Events');
+    assert.equal(assertTripCategory('Trips & Events'), 'Events');
+    assert.equal(assertTripCategory('Camping Drives'), 'Campings');
+  });
+
+  it('assertTripCategories accepts multi-select and dedupes', () => {
+    assert.deepEqual(
+      assertTripCategories({
+        categories: ['Desert Drives', 'Events', 'Desert Drives'],
+      }),
+      ['Desert Drives', 'Events'],
+    );
+    assert.deepEqual(
+      assertTripCategories({ category: 'Camping Drives' }),
+      ['Campings'],
+    );
+    assert.throws(
+      () => assertTripCategories({}),
+      /Select at least one trip category/,
+    );
   });
 });

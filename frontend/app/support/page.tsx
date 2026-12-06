@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { BrandLogo } from "@/components/BrandLogo";
 
 export const metadata: Metadata = {
   title: "Support — Keepers Adventures",
@@ -30,17 +31,7 @@ export default function SupportPage() {
       }}
     >
       <div style={{ maxWidth: 520, width: "100%" }}>
-        <p
-          style={{
-            margin: 0,
-            letterSpacing: "0.22em",
-            textTransform: "uppercase",
-            fontSize: 11,
-            color: "#A9A49B",
-          }}
-        >
-          Keepers Adventures
-        </p>
+        <BrandLogo variant="wordmark" tone="dark" height={20} />
         <h1
           style={{
             margin: "1rem 0 0.75rem",

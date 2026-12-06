@@ -8,6 +8,8 @@ const CLASS_MAP: Record<string, string> = {
   registered: "badge-approved",
   upcoming: "badge-approved",
   pending: "badge-pending",
+  in_progress: "badge-pending",
+  not_started: "badge-draft",
   draft: "badge-draft",
   waitlist: "badge-waitlist",
   rejected: "badge-rejected",

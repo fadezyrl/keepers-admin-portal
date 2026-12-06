@@ -24,6 +24,7 @@ router.get(
       q: req.query.q,
       status: req.query.status,
       category: req.query.category,
+      categories: req.query.categories,
       from: req.query.from,
       to: req.query.to,
       userId: req.user.id,
@@ -38,7 +39,7 @@ router.get(
 router.get(
   '/categories',
   asyncHandler(async (_req, res) => {
-    return ok(res, { items: tripService.TRIP_CATEGORIES });
+    return ok(res, tripService.listTripCategoryCatalog());
   }),
 );
 

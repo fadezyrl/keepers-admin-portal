@@ -20,8 +20,22 @@ router.get(
     const data = await memberService.directory({
       q: req.query.q,
       membership: req.query.membership,
+      specialization: req.query.specialization,
+      role: req.query.role,
       page: Number(req.query.page || 1),
       limit: Number(req.query.limit || 50),
+    });
+    return ok(res, data);
+  }),
+);
+
+router.get(
+  '/specializations',
+  requireApprovedMember,
+  asyncHandler(async (req, res) => {
+    const marshallSpecializationService = require('../services/marshallSpecializationService');
+    const data = await marshallSpecializationService.listCatalog({
+      activeOnly: req.query.activeOnly !== 'false',
     });
     return ok(res, data);
   }),
@@ -36,6 +50,7 @@ router.get(
       status: req.query.status,
       membership: req.query.membership,
       role: req.query.role,
+      specialization: req.query.specialization,
       page: Number(req.query.page || 1),
       limit: Number(req.query.limit || 20),
     });
@@ -171,6 +186,36 @@ router.delete(
   asyncHandler(async (req, res) => {
     const data = await memberService.removeRole(req.params.id, req.params.role, req.user, req);
     return ok(res, data, 'Role removed');
+  }),
+);
+
+router.get(
+  '/:id/specializations',
+  requireApprovedMember,
+  asyncHandler(async (req, res) => {
+    const marshallSpecializationService = require('../services/marshallSpecializationService');
+    const items = await marshallSpecializationService.listForUser(req.params.id);
+    return ok(res, { items });
+  }),
+);
+
+router.put(
+  '/:id/specializations',
+  requirePermission('members.manage', 'roles.assign'),
+  asyncHandler(async (req, res) => {
+    const marshallSpecializationService = require('../services/marshallSpecializationService');
+    const codes = Array.isArray(req.body?.specializationCodes)
+      ? req.body.specializationCodes
+      : Array.isArray(req.body?.codes)
+        ? req.body.codes
+        : [];
+    const data = await marshallSpecializationService.setMemberSpecializations(
+      req.params.id,
+      codes,
+      req.user,
+      req,
+    );
+    return ok(res, data, 'Marshall specializations updated');
   }),
 );
 

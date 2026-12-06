@@ -20,6 +20,7 @@ export const queryKeys = {
     list: (params: Record<string, unknown>) => ["members", "list", params] as const,
     detail: (id: string) => ["members", "detail", id] as const,
     marshalls: () => ["members", "marshalls"] as const,
+    specializations: () => ["members", "specializations"] as const,
   },
   trips: {
     all: ["trips"] as const,
@@ -64,6 +65,11 @@ export const queryKeys = {
     documents: () => ["content", "documents"] as const,
     settings: () => ["content", "settings"] as const,
   },
+  academy: {
+    all: ["academy"] as const,
+    overview: () => ["academy", "overview"] as const,
+    progress: () => ["academy", "progress"] as const,
+  },
   events: {
     all: ["events"] as const,
     list: () => ["events", "list"] as const,
@@ -97,6 +103,7 @@ export const TAG_TO_QUERY_PREFIXES: Record<string, readonly (readonly string[])[
   carousel: [queryKeys.content.carousel()],
   announcements: [queryKeys.content.announcements()],
   documents: [queryKeys.content.documents()],
+  academy: [queryKeys.academy.all],
   events: [queryKeys.events.all],
   settings: [queryKeys.content.settings(), queryKeys.ratings.criteria()],
 };

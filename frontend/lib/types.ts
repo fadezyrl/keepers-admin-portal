@@ -36,6 +36,17 @@ export type AuthSession = {
   token_type?: string;
 };
 
+export type MarshallSpecialization = {
+  id?: string;
+  code: string;
+  name: string;
+  description?: string;
+  iconKey?: string;
+  accentToken?: string;
+  displayOrder?: number;
+  assignedAt?: string | null;
+};
+
 export type Member = {
   id: string;
   firstName: string;
@@ -51,6 +62,7 @@ export type Member = {
   membership?: string | null;
   membershipCode?: string | null;
   roles?: Array<{ code: string; name?: string }>;
+  marshallSpecializations?: MarshallSpecialization[];
   vehicle?: {
     id?: string;
     manufacturer?: string;
@@ -164,6 +176,12 @@ export type Trip = {
   time?: string | null;
   difficulty?: string;
   category?: string | null;
+  categories?: string[] | null;
+  categoryDetails?: Array<{
+    code?: string | null;
+    name: string;
+    description?: string;
+  }> | null;
   tripType?: string | null;
   requiredMembership?: string | null;
   requiredMembershipCode?: string | null;
