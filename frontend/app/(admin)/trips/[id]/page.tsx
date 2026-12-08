@@ -116,13 +116,13 @@ function TripDetailInner() {
       });
       setPreMarshallUserId("");
       setPreMarshallNotes("");
-      setMessage("Pre-Marshall assigned");
+      setMessage("Pre-Ranger assigned");
       await Promise.all([
         afterTripMutation(queryClient),
         queryClient.invalidateQueries({ queryKey: ["trips", id, "pre-marshalls"] }),
       ]);
     } catch (err) {
-      setMessage(err instanceof ApiError ? err.message : "Failed to assign Pre-Marshall");
+      setMessage(err instanceof ApiError ? err.message : "Failed to assign Pre-Ranger");
     } finally {
       setBusy(false);
     }
@@ -133,13 +133,13 @@ function TripDetailInner() {
     setMessage(null);
     try {
       await api.delete(`/trips/${id}/pre-marshalls/${userId}`);
-      setMessage("Pre-Marshall unassigned");
+      setMessage("Pre-Ranger unassigned");
       await Promise.all([
         afterTripMutation(queryClient),
         queryClient.invalidateQueries({ queryKey: ["trips", id, "pre-marshalls"] }),
       ]);
     } catch (err) {
-      setMessage(err instanceof ApiError ? err.message : "Failed to unassign Pre-Marshall");
+      setMessage(err instanceof ApiError ? err.message : "Failed to unassign Pre-Ranger");
     } finally {
       setBusy(false);
     }
@@ -189,7 +189,7 @@ function TripDetailInner() {
     }
     if (
       !window.confirm(
-        `PERMANENTLY delete “${data.title}”? This cannot be undone.\n\nWill remove: registrations, attendance, trip ratings/history, trip media, Pre-Marshall assignments.\nUpgrade requests linked to this trip will be detached/withdrawn.\nMember profiles stay intact.`,
+        `PERMANENTLY delete “${data.title}”? This cannot be undone.\n\nWill remove: registrations, attendance, trip ratings/history, trip media, Pre-Ranger assignments.\nUpgrade requests linked to this trip will be detached/withdrawn.\nMember profiles stay intact.`,
       )
     ) {
       return;
@@ -586,7 +586,7 @@ function TripDetailInner() {
               </h3>
               <p className="mt-2 mb-0 text-sm text-[var(--keepers-muted)]">
                 Removes this trip from the database. Registrations, attendance, trip ratings,
-                rating history, trip media and Pre-Marshall assignments are deleted. Pending
+                rating history, trip media and Pre-Ranger assignments are deleted. Pending
                 upgrade requests for this trip are withdrawn. Member accounts are not deleted.
               </p>
               <p className="mt-2 mb-0 text-sm">
@@ -626,16 +626,16 @@ function TripDetailInner() {
         <div className="space-y-6">
           <section className="panel">
             <div className="border-b border-[var(--keepers-line)] px-5 py-4">
-              <h2 className="font-display m-0 text-2xl">Pre-Marshalls</h2>
+              <h2 className="font-display m-0 text-2xl">Pre-Rangers</h2>
               <p className="mt-1 mb-0 text-sm text-[var(--keepers-muted)]">
-                Assigned Pre-Marshalls get view-only access to this drive in the app
+                Assigned Pre-Rangers get view-only access to this drive in the app
               </p>
             </div>
             <div className="space-y-4 px-5 py-4">
               <form onSubmit={assignPreMarshall} className="space-y-3">
                 <label className="block">
                   <span className="mb-2 block text-[0.68rem] tracking-[0.14em] uppercase text-[var(--keepers-muted)]">
-                    Pre-Marshall
+                    Pre-Ranger
                   </span>
                   <select
                     className="admin-input"
@@ -674,7 +674,7 @@ function TripDetailInner() {
               {assignments.error ? <ErrorBlock message={assignments.error} /> : null}
               {!assignments.loading && (assignments.data || []).length === 0 ? (
                 <EmptyBlock
-                  title="No Pre-Marshalls assigned"
+                  title="No Pre-Rangers assigned"
                   description="Assign a member who already has the pre_marshall role."
                 />
               ) : null}

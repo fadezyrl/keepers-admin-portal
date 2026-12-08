@@ -123,14 +123,14 @@ export function ReputationPanel({
     <>
       <h3 className="font-display m-0 text-xl">{title}</h3>
       <p className="mt-3 mb-0 text-sm text-[var(--keepers-muted)]">
-        Performance appears after Marshall ratings and attendance marks.
+        Performance appears after Ranger ratings and attendance marks.
       </p>
     </>
   ) : (
     <>
       <h3 className="font-display m-0 text-xl">{title}</h3>
       <p className="mt-2 mb-0 text-sm text-[var(--keepers-muted)]">
-        Driving and respect come from Marshall trip ratings. Punctuality is
+        Driving and respect come from Ranger trip ratings. Punctuality is
         attendance-derived.
       </p>
       <div className="mt-6 space-y-6">

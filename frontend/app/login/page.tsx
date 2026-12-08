@@ -62,7 +62,7 @@ export default function LoginPage() {
         <div className="relative z-[1] px-12 py-14">
           <BrandLogo variant="complete" tone="dark" height={96} />
           <h1 className="font-display mt-8 max-w-md text-5xl leading-[1.05] text-[var(--keepers-ivory)]">
-            The club desk for routes, members, and marshalls.
+            The club desk for routes, members, and Rangers.
           </h1>
         </div>
 

@@ -32,6 +32,48 @@ const {
   inferCategoryFromLegacy,
   normalizeTripCategoryName,
 } = require('../constants/tripCategories');
+const { geocodePlace } = require('./geocodeService');
+
+function hasValidCoords(lat, lon) {
+  return (
+    lat != null &&
+    lon != null &&
+    Number.isFinite(Number(lat)) &&
+    Number.isFinite(Number(lon)) &&
+    !(Number(lat) === 0 && Number(lon) === 0)
+  );
+}
+
+/**
+ * Fill missing lat/lng from place text so weather + maps work without a Maps URL.
+ */
+async function resolveLocationPayload(payload) {
+  const label =
+    (payload.location?.label && String(payload.location.label).trim()) ||
+    (payload.destination && String(payload.destination).trim()) ||
+    (payload.meetingPoint && String(payload.meetingPoint).trim()) ||
+    null;
+  let latitude =
+    payload.location?.latitude != null ? Number(payload.location.latitude) : null;
+  let longitude =
+    payload.location?.longitude != null
+      ? Number(payload.location.longitude)
+      : null;
+
+  if (!hasValidCoords(latitude, longitude) && label) {
+    const hit = await geocodePlace(label);
+    if (hit) {
+      latitude = hit.latitude;
+      longitude = hit.longitude;
+    }
+  }
+
+  return {
+    label: label || payload.location?.label || null,
+    latitude: hasValidCoords(latitude, longitude) ? latitude : null,
+    longitude: hasValidCoords(latitude, longitude) ? longitude : null,
+  };
+}
 
 async function resolveCategoryIdsByNames(client, names) {
   const unique = [...new Set((names || []).map((n) => String(n).trim()).filter(Boolean))];
@@ -613,6 +655,7 @@ async function createTrip(payload, actor, req) {
   }
   const category = categoryNames[0];
   const tripType = payload.tripType || category;
+  const location = await resolveLocationPayload(payload);
 
   const res = await query(
     `INSERT INTO trips (
@@ -642,9 +685,9 @@ async function createTrip(payload, actor, req) {
       payload.vehicleRequirements || null,
       payload.instructions || null,
       payload.routeSummary || null,
-      payload.location?.label || payload.destination,
-      payload.location?.latitude || null,
-      payload.location?.longitude || null,
+      location.label || payload.destination,
+      location.latitude,
+      location.longitude,
       organizerId,
       actor.id,
       status,
@@ -770,6 +813,36 @@ async function updateTrip(id, payload, actor, req) {
       ? payload.organizerId
       : previousOrganizerId;
 
+  const locationTouched =
+    payload.location !== undefined ||
+    payload.destination !== undefined ||
+    payload.meetingPoint !== undefined;
+  let nextLocationLabel = payload.location?.label ?? null;
+  let nextLatitude = payload.location?.latitude ?? null;
+  let nextLongitude = payload.location?.longitude ?? null;
+  if (locationTouched) {
+    const location = await resolveLocationPayload({
+      destination: payload.destination ?? existing.destination,
+      meetingPoint: payload.meetingPoint ?? existing.meeting_point,
+      location: {
+        label:
+          payload.location?.label ??
+          existing.location_label ??
+          payload.destination ??
+          existing.destination,
+        latitude:
+          payload.location?.latitude ??
+          (payload.location ? null : existing.latitude),
+        longitude:
+          payload.location?.longitude ??
+          (payload.location ? null : existing.longitude),
+      },
+    });
+    nextLocationLabel = location.label;
+    nextLatitude = location.latitude;
+    nextLongitude = location.longitude;
+  }
+
   await query(
     `UPDATE trips SET
       title = COALESCE($1, title),
@@ -811,9 +884,9 @@ async function updateTrip(id, payload, actor, req) {
       payload.vehicleRequirements ?? null,
       payload.instructions ?? null,
       payload.routeSummary ?? null,
-      payload.location?.label ?? null,
-      payload.location?.latitude ?? null,
-      payload.location?.longitude ?? null,
+      nextLocationLabel,
+      nextLatitude,
+      nextLongitude,
       payload.organizerId ?? null,
       actor.id,
       id,
@@ -1092,7 +1165,7 @@ async function softDeleteTrip(id, actor, req) {
 
 /**
  * Hard-delete a trip. Admin (trips.manage) may delete any trip.
- * Marshall may delete only trips they personally created (created_by).
+ * Ranger may delete only trips they personally created (created_by).
  */
 async function permanentlyDeleteTrip(id, actor, req) {
   const canManageAll = hasPermission(actor, 'trips.manage');
@@ -1864,14 +1937,14 @@ async function assertUserIsPreMarshall(userId) {
     throw new AppError(
       400,
       'NOT_PRE_MARSHALL',
-      'Member must have the Pre-Marshall role before assignment',
+      'Member must have the Pre-Ranger role before assignment',
     );
   }
 }
 
 async function listPreMarshallAssignments(tripId, actor) {
   if (!hasPermission(actor, 'trips.manage')) {
-    throw new AppError(403, 'FORBIDDEN', 'Cannot list Pre-Marshall assignments');
+    throw new AppError(403, 'FORBIDDEN', 'Cannot list Pre-Ranger assignments');
   }
   const trip = await getTripRow(tripId);
   if (!trip) throw new AppError(404, 'NOT_FOUND', 'Trip not found');
@@ -1901,7 +1974,7 @@ async function listPreMarshallAssignments(tripId, actor) {
 
 async function assignPreMarshall(tripId, { userId, notes }, actor, req) {
   if (!hasPermission(actor, 'trips.manage')) {
-    throw new AppError(403, 'FORBIDDEN', 'Cannot assign Pre-Marshalls');
+    throw new AppError(403, 'FORBIDDEN', 'Cannot assign Pre-Rangers');
   }
   if (!userId) throw new AppError(400, 'VALIDATION_ERROR', 'userId is required');
 
@@ -1934,7 +2007,7 @@ async function assignPreMarshall(tripId, { userId, notes }, actor, req) {
     userId,
     type: 'trip',
     title: 'Drive assignment',
-    body: `You were assigned as Pre-Marshall for ${trip.title}.`,
+    body: `You were assigned as Pre-Ranger for ${trip.title}.`,
     data: { tripId, kind: 'pre_marshall_assignment' },
   });
 
@@ -1944,7 +2017,7 @@ async function assignPreMarshall(tripId, { userId, notes }, actor, req) {
 
 async function unassignPreMarshall(tripId, userId, actor, req) {
   if (!hasPermission(actor, 'trips.manage')) {
-    throw new AppError(403, 'FORBIDDEN', 'Cannot unassign Pre-Marshalls');
+    throw new AppError(403, 'FORBIDDEN', 'Cannot unassign Pre-Rangers');
   }
 
   const existing = await query(
@@ -2164,13 +2237,13 @@ async function reviewRegistration(registrationId, payload, actor, req) {
 
     assertCanReviewTripRegistrations(trip, actor);
 
-    // Marshall (manage_own only) may only review pending → registered|rejected
+    // Ranger (manage_own only) may only review pending → registered|rejected
     if (!isGlobalReviewer) {
       if (row.status !== 'pending') {
         throw new AppError(409, 'ALREADY_REVIEWED', 'Registration has already been reviewed');
       }
       if (!['registered', 'rejected'].includes(nextStatus)) {
-        throw new AppError(403, 'FORBIDDEN', 'Marshalls may only approve or reject pending registrations');
+        throw new AppError(403, 'FORBIDDEN', 'Rangers may only approve or reject pending registrations');
       }
     }
 

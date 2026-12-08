@@ -364,11 +364,14 @@ export type ProgressionLevel = {
   code: string;
   name: string;
   displayName?: string;
+  stageLabel?: string;
+  stageNumber?: number | null;
   rank: number;
   rankGroup?: string | null;
   rankGroupLabel?: string | null;
   levelNumber?: number | null;
   description?: string | null;
+  minCompletedTrips?: number | null;
   memberCount?: number;
 };
 

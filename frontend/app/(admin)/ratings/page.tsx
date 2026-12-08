@@ -265,7 +265,7 @@ export default function RatingsPage() {
           refreshing={upgrades.refreshing}
           error={upgrades.error}
           emptyTitle="No pending upgrades"
-          emptyDescription="Marshall recommendations awaiting review will show here."
+          emptyDescription="Ranger recommendations awaiting review will show here."
           onRowClick={(u) => {
             setNotes(u.recommendation_notes || "");
             setActiveUpgrade(u);
@@ -283,7 +283,7 @@ export default function RatingsPage() {
           refreshing={ratings.refreshing}
           error={ratings.error}
           emptyTitle="No ratings recorded"
-          emptyDescription="Marshall trip ratings will appear once submitted."
+          emptyDescription="Ranger trip ratings will appear once submitted."
           onRowClick={(r) => void openRatingDetail(r)}
         />
       </section>
@@ -424,7 +424,7 @@ export default function RatingsPage() {
               />
             </FormField>
 
-            <FormField label="Private Marshall notes (admin only)">
+            <FormField label="Private Ranger notes (admin only)">
               <textarea
                 className="admin-textarea"
                 value={correctionPrivate}

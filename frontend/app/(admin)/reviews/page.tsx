@@ -27,7 +27,7 @@ type TripReviewRow = {
   reviewer: { id: string; name: string; username?: string | null };
 };
 
-type MarshallReviewRow = {
+type RangerReviewRow = {
   id: string;
   tripId: string;
   tripTitle?: string;
@@ -57,7 +57,7 @@ export default function ReviewsPage() {
   const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState("");
   const [activeTrip, setActiveTrip] = useState<TripReviewRow | null>(null);
-  const [activeMarshall, setActiveMarshall] = useState<MarshallReviewRow | null>(
+  const [activeMarshall, setActiveMarshall] = useState<RangerReviewRow | null>(
     null,
   );
   const [history, setHistory] = useState<
@@ -77,7 +77,7 @@ export default function ReviewsPage() {
   const marshallReviews = useAdminQuery(
     queryKeys.reviews.marshall(status),
     (signal) =>
-      api.get<ListResponse<MarshallReviewRow>>(
+      api.get<ListResponse<RangerReviewRow>>(
         `/reviews/admin/marshall?status=${encodeURIComponent(status)}`,
         { signal },
       ),
@@ -133,7 +133,7 @@ export default function ReviewsPage() {
     }
   }
 
-  async function openMarshall(row: MarshallReviewRow) {
+  async function openRanger(row: RangerReviewRow) {
     setActiveMarshall(row);
     setActiveTrip(null);
     setReason("");
@@ -186,10 +186,10 @@ export default function ReviewsPage() {
     },
   ];
 
-  const marshallColumns: DataColumn<MarshallReviewRow>[] = [
+  const marshallColumns: DataColumn<RangerReviewRow>[] = [
     {
       key: "marshall",
-      header: "Marshall",
+      header: "Ranger",
       cell: (r) => (
         <div>
           <div className="font-medium">{r.marshallName || r.marshallId}</div>
@@ -219,7 +219,7 @@ export default function ReviewsPage() {
       header: "",
       cell: (r) => (
         <RowActions
-          actions={[{ label: "Open", onClick: () => void openMarshall(r) }]}
+          actions={[{ label: "Open", onClick: () => void openRanger(r) }]}
         />
       ),
     },
@@ -231,7 +231,7 @@ export default function ReviewsPage() {
     <div>
       <PageHeader
         title="Adventure reviews"
-        subtitle="Moderate member trip reviews and Marshall feedback. Separate from Marshall→member performance ratings."
+        subtitle="Moderate member trip reviews and Ranger feedback. Separate from Ranger→member performance ratings."
         actions={
           <select
             className="input"
@@ -260,16 +260,16 @@ export default function ReviewsPage() {
       </section>
 
       <section>
-        <h2 className="font-display mb-4 text-2xl">Marshall reviews</h2>
+        <h2 className="font-display mb-4 text-2xl">Ranger reviews</h2>
         <DataTable
           columns={marshallColumns}
           rows={marshallReviews.data?.items || []}
           loading={marshallReviews.loading}
           refreshing={marshallReviews.refreshing}
           error={marshallReviews.error}
-          emptyTitle="No Marshall reviews"
-          emptyDescription="Member reviews of trip Marshalls appear here."
-          onRowClick={(r) => void openMarshall(r)}
+          emptyTitle="No Ranger reviews"
+          emptyDescription="Member reviews of trip Rangers appear here."
+          onRowClick={(r) => void openRanger(r)}
         />
       </section>
 
@@ -279,7 +279,7 @@ export default function ReviewsPage() {
           setActiveTrip(null);
           setActiveMarshall(null);
         }}
-        title={activeTrip ? "Trip review" : "Marshall review"}
+        title={activeTrip ? "Trip review" : "Ranger review"}
         subtitle={
           activeTrip
             ? activeTrip.tripTitle

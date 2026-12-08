@@ -37,7 +37,7 @@ export default function DashboardPage() {
     { label: "Members", value: totals.members, href: "/members" },
     { label: "Active", value: totals.activeMembers, href: "/members?status=approved" },
     { label: "Pending", value: totals.pendingApprovals, href: "/members?status=pending" },
-    { label: "Marshalls", value: totals.marshalls, href: "/marshalls" },
+    { label: "Rangers", value: totals.marshalls, href: "/marshalls" },
     { label: "Upcoming trips", value: totals.upcomingTrips, href: "/trips" },
     { label: "Registrations", value: totals.activeRegistrations, href: "/registrations" },
     { label: "Upgrade requests", value: totals.pendingUpgradeRequests, href: "/progression" },

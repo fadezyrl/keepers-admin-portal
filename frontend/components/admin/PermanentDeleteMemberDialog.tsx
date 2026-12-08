@@ -209,7 +209,7 @@ export function PermanentDeleteMemberDialog({
                 <dd>{impact.pendingUpgrades}</dd>
               </div>
               <div>
-                <dt>Pre-Marshall assignments</dt>
+                <dt>Pre-Ranger assignments</dt>
                 <dd>{impact.preMarshallAssignments.length}</dd>
               </div>
             </dl>
@@ -277,7 +277,7 @@ export function PermanentDeleteMemberDialog({
                                 }));
                               }}
                             >
-                              <option value="">Select Marshall / Admin…</option>
+                              <option value="">Select Ranger / Admin…</option>
                               {impact.eligibleOrganizers.map((m) => (
                                 <option key={m.id} value={m.id}>
                                   {m.name} (@{m.username})

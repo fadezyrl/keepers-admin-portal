@@ -28,7 +28,7 @@ async function getMemberRoleCodes(client, memberId) {
 }
 
 /**
- * After a driving-level upgrade is approved into Pre-Marshall 1 or Marshall 1,
+ * After a driving-level upgrade is approved into Pre-Ranger 1 or Ranger 1,
  * open a separate club-role promotion request (never auto-grants the role).
  */
 async function maybeCreateRolePromotionFromLevel(client, {
@@ -175,12 +175,12 @@ async function reviewRolePromotionRequest(id, { decision, reviewNotes }, actor, 
   });
 
   const roleLabel =
-    row.requested_role_code === 'marshall' ? 'Marshall' : 'Pre-Marshall';
+    row.requested_role_code === 'marshall' ? 'Ranger' : 'Pre-Ranger';
   const previousLabel =
     row.current_role_code === 'marshall'
-      ? 'Marshall'
+      ? 'Ranger'
       : row.current_role_code === 'pre_marshall'
-        ? 'Pre-Marshall'
+        ? 'Pre-Ranger'
         : 'Member';
 
   let celebration = null;
@@ -228,7 +228,7 @@ async function notifyAdminsOfRolePromotion(rolePromo) {
   if (!rolePromo?.id) return;
   const adminIds = await listAdminUserIds();
   const roleLabel =
-    rolePromo.requested_role_code === 'marshall' ? 'Marshall' : 'Pre-Marshall';
+    rolePromo.requested_role_code === 'marshall' ? 'Ranger' : 'Pre-Ranger';
   await notifyMany(
     adminIds.filter((id) => id !== rolePromo.member_id),
     {

@@ -185,7 +185,7 @@ router.get(
   '/:id/marshall-reviews/summary',
   asyncHandler(async (req, res) => {
     const reviewService = require('../services/reviewService');
-    const data = await reviewService.getMarshallReviewSummaryForTrip(req.params.id);
+    const data = await reviewService.getRangerReviewSummaryForTrip(req.params.id);
     return ok(res, data);
   }),
 );
@@ -210,13 +210,13 @@ router.post(
   '/:id/marshall-reviews',
   asyncHandler(async (req, res) => {
     const reviewService = require('../services/reviewService');
-    const data = await reviewService.createMarshallReview(
+    const data = await reviewService.createRangerReview(
       req.params.id,
       req.body,
       req.user,
       req,
     );
-    return created(res, data, 'Marshall review submitted');
+    return created(res, data, 'Ranger review submitted');
   }),
 );
 
@@ -398,7 +398,7 @@ router.post(
       req.user,
       req,
     );
-    return ok(res, data, 'Pre-Marshall assigned');
+    return ok(res, data, 'Pre-Ranger assigned');
   }),
 );
 
@@ -412,7 +412,7 @@ router.delete(
       req.user,
       req,
     );
-    return ok(res, data, 'Pre-Marshall unassigned');
+    return ok(res, data, 'Pre-Ranger unassigned');
   }),
 );
 

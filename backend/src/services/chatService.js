@@ -173,7 +173,7 @@ async function ensurePrivateConversation(tripId, memberId) {
   const trip = await getTripChatContext(tripId);
   if (!trip || trip.deleted_at) throw new AppError(404, 'NOT_FOUND', 'Trip not found');
   if (!trip.organizer_id) {
-    throw new AppError(409, 'NO_ORGANIZER', 'Trip has no Marshall organizer');
+    throw new AppError(409, 'NO_ORGANIZER', 'Trip has no Ranger organizer');
   }
   if (memberId === trip.organizer_id) {
     throw new AppError(400, 'INVALID_PRIVATE', 'Cannot open private chat with yourself');
@@ -1077,7 +1077,7 @@ async function openPrivateForTrip(tripId, actor) {
     throw new AppError(
       400,
       'USE_MEMBER_THREAD',
-      'Marshalls open private threads from a participant context',
+      'Rangers open private threads from a participant context',
     );
   }
 

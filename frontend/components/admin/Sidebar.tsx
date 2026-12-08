@@ -14,7 +14,7 @@ const NAV_GROUPS = [
     label: "People",
     items: [
       { href: "/members", label: "Members" },
-      { href: "/marshalls", label: "Marshalls" },
+      { href: "/marshalls", label: "Rangers" },
       { href: "/progression", label: "Driver Progression" },
       { href: "/roles", label: "Role management" },
       { href: "/ratings", label: "Ratings" },

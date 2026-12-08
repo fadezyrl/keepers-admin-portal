@@ -373,7 +373,7 @@ async function setSupport(client, tripId, supportUserId, { notifyOnClear = false
     throw new AppError(
       400,
       'INVALID_SUPPORT',
-      'Support must have Pre-Marshall or Marshall club role',
+      'Support must have Pre-Ranger or Ranger club role',
     );
   }
 

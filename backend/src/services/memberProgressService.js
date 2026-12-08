@@ -1,6 +1,12 @@
 const { query } = require('../config/db');
 const { AppError } = require('../utils/AppError');
-const { formatLevel, RANK_GROUP_LABELS } = require('./progressionLevels');
+const {
+  formatLevel,
+  RANK_GROUP_LABELS,
+  DEFAULT_STAGE_THRESHOLDS,
+  normalizeStageThresholds,
+  stageLabelForLevel,
+} = require('./progressionLevels');
 const {
   labelForStatus,
   computePunctualityPercentage,
@@ -8,6 +14,17 @@ const {
 const { buildReputation } = require('./reputationDimensions');
 
 const TREND_LIMIT = 8;
+
+async function getStageThresholds() {
+  try {
+    const res = await query(
+      `SELECT value FROM app_settings WHERE key = 'progression_stage_thresholds' LIMIT 1`,
+    );
+    return normalizeStageThresholds(res.rows[0]?.value);
+  } catch {
+    return [...DEFAULT_STAGE_THRESHOLDS];
+  }
+}
 
 function num(value) {
   if (value == null || value === '') return null;
@@ -39,7 +56,9 @@ async function getMemberProfile(userId) {
   return res.rows[0];
 }
 
-async function getLevels() {
+async function getLevels(thresholds) {
+  const stageThresholds =
+    thresholds || (await getStageThresholds());
   const res = await query(
     `SELECT id, code, name, display_name, rank, rank_group, level_number, description,
             min_completed_trips, min_average_rating
@@ -47,7 +66,7 @@ async function getLevels() {
      WHERE is_active = TRUE
      ORDER BY rank ASC`,
   );
-  return res.rows;
+  return res.rows.map((row) => formatLevel(row, stageThresholds));
 }
 
 async function getStats(userId) {
@@ -219,11 +238,17 @@ async function getStats(userId) {
 
 async function getUpgradeState(userId, profile, levels, stats) {
   const currentRank = profile.membership_rank ?? 0;
+  // levels may already be formatted (from getLevels) or raw rows
+  const normalized = levels.map((l) =>
+    l.displayName != null || l.minCompletedTrips != null
+      ? l
+      : formatLevel(l),
+  );
   const current =
-    levels.find((l) => l.id === profile.membership_level_id) ||
-    levels.find((l) => l.code === profile.membership_code) ||
+    normalized.find((l) => l.id === profile.membership_level_id) ||
+    normalized.find((l) => l.code === profile.membership_code) ||
     null;
-  const next = levels.find((l) => l.rank > currentRank) || null;
+  const next = normalized.find((l) => l.rank > currentRank) || null;
 
   const upgrades = await query(
     `SELECT ur.id, ur.status, ur.recommendation_notes, ur.decision_notes,
@@ -264,8 +289,16 @@ async function getUpgradeState(userId, profile, levels, stats) {
   let progressRatio = null;
 
   if (next) {
-    const minTrips = Number(next.min_completed_trips || 0);
-    const minAvg = num(next.min_average_rating);
+    const minTrips = Number(
+      next.minCompletedTrips != null
+        ? next.minCompletedTrips
+        : next.min_completed_trips || 0,
+    );
+    const minAvg = num(
+      next.minAverageRating != null
+        ? next.minAverageRating
+        : next.min_average_rating,
+    );
     const completed = stats.completedTrips;
     const avg = stats.overallAverage;
 
@@ -274,18 +307,23 @@ async function getUpgradeState(userId, profile, levels, stats) {
       progressRatio = Math.min(1, completed / minTrips);
       requirements.push({
         code: 'completed_trips',
-        label: `Complete ${minTrips} drives`,
+        label: `Complete ${minTrips} drives to reach ${
+          next.stageLabel || next.displayName || next.name
+        }`,
         current: completed,
         required: minTrips,
         met: completed >= minTrips,
       });
     } else {
-      progressRatio = null;
+      remainingDrives = 0;
+      progressRatio = 1;
       requirements.push({
         code: 'completed_trips',
-        label: 'No fixed drive-count gate for the next level',
+        label: `Drive count met for ${
+          next.stageLabel || next.displayName || next.name
+        }`,
         current: completed,
-        required: null,
+        required: 0,
         met: true,
       });
     }
@@ -302,7 +340,7 @@ async function getUpgradeState(userId, profile, levels, stats) {
 
     requirements.push({
       code: 'marshall_recommendation',
-      label: 'A Marshall must recommend your upgrade after a drive',
+      label: 'A Ranger must recommend your upgrade after a drive',
       current: pending || latest?.status === 'approved' ? 1 : 0,
       required: 1,
       met: Boolean(pending) || latest?.status === 'approved',
@@ -310,7 +348,7 @@ async function getUpgradeState(userId, profile, levels, stats) {
 
     requirements.push({
       code: 'admin_approval',
-      label: 'Admin approval is required after a Marshall recommendation',
+      label: 'Admin approval is required after a Ranger recommendation',
       current: latest?.status === 'approved' ? 1 : 0,
       required: 1,
       met: latest?.status === 'approved',
@@ -328,27 +366,48 @@ async function getUpgradeState(userId, profile, levels, stats) {
   else if (latest?.status === 'rejected') upgradeStatus = 'rejected';
   else if (eligibleForRecommendation) upgradeStatus = 'awaiting_recommendation';
 
-  const currentFormatted = current
-    ? formatLevel(current)
-    : profile.membership_code
+  const currentFormatted =
+    current ||
+    (profile.membership_code
       ? formatLevel({
           id: profile.membership_level_id,
           code: profile.membership_code,
-          name: profile.membership_name,
-          display_name: profile.membership_name,
+          name: profile.membership_display_name || profile.membership_name,
+          display_name:
+            profile.membership_display_name || profile.membership_name,
           rank: profile.membership_rank,
+          rank_group: profile.membership_rank_group,
+          level_number: profile.membership_level_number,
           description: profile.membership_description,
         })
-      : null;
+      : null);
+
+  const nextFormatted = next || null;
+  const stageNumber =
+    currentFormatted?.stageNumber ||
+    currentFormatted?.levelNumber ||
+    profile.membership_level_number ||
+    null;
 
   return {
     currentLevel: currentFormatted,
-    nextLevel: next ? formatLevel(next) : null,
+    nextLevel: nextFormatted,
     position: currentFormatted?.rank || null,
-    totalLevels: levels.length,
+    totalLevels: normalized.length,
     rankGroupLabel: currentFormatted?.rankGroupLabel || null,
+    stageNumber: stageNumber != null ? Number(stageNumber) : null,
+    stageLabel:
+      currentFormatted?.stageLabel ||
+      stageLabelForLevel(
+        profile.membership_rank_group,
+        profile.membership_level_number,
+      ),
     dateAchieved: profile.last_progression_at || null,
     completedTrips: stats.completedTrips,
+    nextStageTarget:
+      nextFormatted?.minCompletedTrips != null
+        ? Number(nextFormatted.minCompletedTrips)
+        : null,
     remainingDrives,
     progressRatio,
     eligibleForRecommendation,
@@ -438,11 +497,11 @@ async function getMyProgress(userId) {
     reputation: stats.reputation,
     achievements: achievements.items || [],
     progression,
-    levels: levels.map((l) => formatLevel(l)),
+    levels,
     rankGroups: Object.keys(RANK_GROUP_LABELS).map((code) => ({
       code,
       label: RANK_GROUP_LABELS[code],
-      levels: levels.filter((l) => l.rank_group === code).map((l) => formatLevel(l)),
+      levels: levels.filter((l) => l.rankGroup === code),
     })),
   };
 }

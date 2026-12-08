@@ -215,7 +215,7 @@ router.put(
       req.user,
       req,
     );
-    return ok(res, data, 'Marshall specializations updated');
+    return ok(res, data, 'Ranger specializations updated');
   }),
 );
 

@@ -246,7 +246,7 @@ export default function RolesPage() {
     <div>
       <PageHeader
         title="Role management"
-        subtitle="Understand each role, compare access in plain language, and assign Marshall or Pre-Marshall privileges without digging through permission codes."
+        subtitle="Understand each role, compare access in plain language, and assign Ranger or Pre-Ranger privileges without digging through permission codes."
         actions={
           assignable.length ? (
             <button

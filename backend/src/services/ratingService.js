@@ -244,7 +244,8 @@ async function createRating(payload, actor, req) {
       }
 
       const nextLevel = await client.query(
-        `SELECT id, code, name, display_name, rank
+        `SELECT id, code, name, display_name, rank, min_completed_trips,
+                rank_group, level_number
          FROM membership_levels
          WHERE is_active = TRUE AND rank = $1`,
         [currentRank + 1],
@@ -257,10 +258,35 @@ async function createRating(payload, actor, req) {
         );
       }
 
-      // If Marshall named a level, it must be exactly the next sequential level
+      const next = nextLevel.rows[0];
+      const tripsRes = await client.query(
+        `SELECT
+           (
+             SELECT COUNT(*)::INT
+             FROM trip_attendance ta
+             JOIN trips t ON t.id = ta.trip_id
+             WHERE ta.user_id = $1
+               AND ta.attended = TRUE
+               AND t.status = 'completed'
+               AND t.deleted_at IS NULL
+           ) AS completed_trips`,
+        [memberId],
+      );
+      const completedTrips = Number(tripsRes.rows[0]?.completed_trips || 0);
+      const minTrips = Number(next.min_completed_trips || 0);
+      if (minTrips > 0 && completedTrips < minTrips) {
+        throw new AppError(
+          400,
+          'INELIGIBLE_TRIPS',
+          `Member needs ${minTrips} completed drives before ${
+            next.display_name || next.name
+          } (currently ${completedTrips})`,
+        );
+      }
+
+      // If Ranger named a level, it must be exactly the next sequential level
       if (recommendUpgradeTo && recommendUpgradeTo !== true) {
         const requestedCode = resolveLevelCode(recommendUpgradeTo);
-        const next = nextLevel.rows[0];
         const allowed =
           requestedCode === next.code ||
           String(recommendUpgradeTo).toLowerCase() === String(next.name).toLowerCase() ||
@@ -309,7 +335,7 @@ async function createRating(payload, actor, req) {
     userId: memberId,
     type: 'upgrade',
     title: 'You received a trip rating',
-    body: 'A Marshall rated your performance on a recent drive.',
+    body: 'A Ranger rated your performance on a recent drive.',
     data: {
       tripId,
       ratingId: rating.rating.id,
@@ -325,7 +351,7 @@ async function createRating(payload, actor, req) {
       {
         type: 'upgrade',
         title: 'Upgrade recommendation pending',
-        body: 'A Marshall recommended a driving-level upgrade for review.',
+        body: 'A Ranger recommended a driving-level upgrade for review.',
         data: {
           upgradeRequestId: rating.upgradeRequest.id,
           tripId,
@@ -339,7 +365,7 @@ async function createRating(payload, actor, req) {
       userId: memberId,
       type: 'upgrade',
       title: 'Promotion request submitted',
-      body: 'A Marshall recommended you for the next driving level. Admin review is pending.',
+      body: 'A Ranger recommended you for the next driving level. Admin review is pending.',
       data: {
         upgradeRequestId: rating.upgradeRequest.id,
         tripId,
@@ -423,7 +449,7 @@ async function reviewUpgradeRequest(id, { decision, decisionNotes }, actor, req)
     throw new AppError(409, 'ALREADY_REVIEWED', 'Request already reviewed');
   }
 
-  // Marshall must never approve their own recommendation
+  // Ranger must never approve their own recommendation
   if (reqRow.recommended_by === actor.id) {
     throw new AppError(403, 'FORBIDDEN', 'Cannot review your own upgrade recommendation');
   }
@@ -589,8 +615,8 @@ async function reviewUpgradeRequest(id, { decision, decisionNotes }, actor, req)
       title: 'Club role promotion pending',
       body:
         rolePromotion.requested_role_code === 'marshall'
-          ? 'Reaching Marshall driving progression opened a Marshall club-role request for Admin review.'
-          : 'Reaching Pre-Marshall driving progression opened a Pre-Marshall club-role request for Admin review.',
+          ? 'Reaching Ranger driving progression opened a Ranger club-role request for Admin review.'
+          : 'Reaching Pre-Ranger driving progression opened a Pre-Ranger club-role request for Admin review.',
       data: {
         rolePromotionRequestId: rolePromotion.id,
         screen: 'keepers://progress',
@@ -606,7 +632,7 @@ async function reviewUpgradeRequest(id, { decision, decisionNotes }, actor, req)
 }
 
 async function correctRating(ratingId, payload, actor, req) {
-  // Controlled correction: Admin only (not Marshall re-submit)
+  // Controlled correction: Admin only (not Ranger re-submit)
   if (!hasPermission(actor, 'upgrades.review') && !hasPermission(actor, 'trips.manage')) {
     throw new AppError(403, 'FORBIDDEN', 'Only Admins can correct ratings');
   }

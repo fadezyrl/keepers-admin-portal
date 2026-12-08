@@ -669,9 +669,10 @@ async function assignRole(memberId, roleCode, actor, req) {
     req,
   });
 
+  const { ROLE_DISPLAY_NAMES } = require('../constants/roleDisplay');
   const roleLabels = {
-    marshall: 'Marshall',
-    pre_marshall: 'Pre-Marshall',
+    marshall: ROLE_DISPLAY_NAMES.marshall,
+    pre_marshall: ROLE_DISPLAY_NAMES.pre_marshall,
     admin: 'Admin',
     super_admin: 'Super Admin',
     member: 'Member',
@@ -852,7 +853,7 @@ async function getDeletionImpact(memberId, actor) {
       'Attendance and rating history remain attached to trip records for club history.',
       'Active registrations for this member will be cancelled.',
       'Pending upgrade recommendations for this member will be withdrawn.',
-      'Pre-Marshall drive assignments for this member will be removed.',
+      'Pre-Ranger drive assignments for this member will be removed.',
       'Owned/organized trips are NOT auto-deleted — choose reassign, cancel, or retain under Admin.',
       'Personal profile data will be anonymized and the Auth user removed.',
     ],

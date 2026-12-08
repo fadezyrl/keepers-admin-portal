@@ -59,13 +59,13 @@ router.post(
   '/admin/marshall/:id/moderate',
   requirePermission('reviews.moderate'),
   asyncHandler(async (req, res) => {
-    const data = await reviewService.moderateMarshallReview(
+    const data = await reviewService.moderateRangerReview(
       req.params.id,
       req.body,
       req.user,
       req,
     );
-    return ok(res, data, 'Marshall review updated');
+    return ok(res, data, 'Ranger review updated');
   }),
 );
 
@@ -82,7 +82,7 @@ router.get(
   '/admin/marshall/:id/history',
   requirePermission('reviews.moderate'),
   asyncHandler(async (req, res) => {
-    const data = await reviewService.getMarshallReviewHistory(
+    const data = await reviewService.getRangerReviewHistory(
       req.params.id,
       req.user,
     );
@@ -93,7 +93,7 @@ router.get(
 router.get(
   '/marshall/:memberId',
   asyncHandler(async (req, res) => {
-    const data = await reviewService.getMarshallPublicReviews(
+    const data = await reviewService.getRangerPublicReviews(
       req.params.memberId,
       req.user,
       {

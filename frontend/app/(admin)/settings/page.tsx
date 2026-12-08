@@ -239,7 +239,7 @@ export default function SettingsPage() {
     <div>
       <PageHeader
         title="Settings"
-        subtitle="Application settings and marshall rating criteria."
+        subtitle="Application settings and Ranger rating criteria."
       />
 
       <section className="mb-12">

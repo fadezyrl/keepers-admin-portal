@@ -67,10 +67,22 @@ type MemberProgressionDetail = {
     currentLevel?: {
       name?: string;
       displayName?: string;
+      stageLabel?: string;
+      stageNumber?: number | null;
       rank?: number;
       description?: string;
     } | null;
-    nextLevel?: { name?: string; displayName?: string } | null;
+    nextLevel?: {
+      name?: string;
+      displayName?: string;
+      stageLabel?: string;
+      minCompletedTrips?: number;
+    } | null;
+    stageNumber?: number | null;
+    stageLabel?: string | null;
+    completedTrips?: number;
+    nextStageTarget?: number | null;
+    remainingDrives?: number | null;
     upgradeStatus?: string;
     upgradeHistory?: Array<{
       id: string;
@@ -118,15 +130,15 @@ const RANK_FILTERS = [
   { value: "intermediate_plus", label: "Intermediate+" },
   { value: "advanced", label: "Advanced" },
   { value: "advanced_plus", label: "Advanced+" },
-  { value: "pre_marshall", label: "Pre-Marshall" },
-  { value: "marshall", label: "Marshall" },
+  { value: "pre_marshall", label: "Pre-Ranger" },
+  { value: "marshall", label: "Ranger" },
 ];
 
 const ROLE_FILTERS = [
   { value: "", label: "All club roles" },
   { value: "member", label: "Member" },
-  { value: "pre_marshall", label: "Pre-Marshall" },
-  { value: "marshall", label: "Marshall" },
+  { value: "pre_marshall", label: "Pre-Ranger" },
+  { value: "marshall", label: "Ranger" },
   { value: "admin", label: "Admin" },
 ];
 
@@ -280,7 +292,7 @@ export default function ProgressionPage() {
     <div>
       <PageHeader
         title="Driver Progression"
-        subtitle="21 driving levels across 7 ranks — separate from club roles. Marshall recommends; Admin approves."
+        subtitle="21 driving levels across 7 ranks — separate from club roles. Ranger recommends; Admin approves."
       />
 
       {dash ? (
@@ -291,11 +303,11 @@ export default function ProgressionPage() {
               value: dash.pendingUpgradeRequests,
             },
             {
-              label: "Pre-Marshall role requests",
+              label: "Pre-Ranger role requests",
               value: dash.pendingPreMarshallRolePromotions,
             },
             {
-              label: "Marshall role requests",
+              label: "Ranger role requests",
               value: dash.pendingMarshallRolePromotions,
             },
             {
@@ -344,7 +356,7 @@ export default function ProgressionPage() {
           <div className="border-b border-[var(--keepers-line)] px-5 py-4">
             <h2 className="font-display m-0 text-2xl">Pending level promotions</h2>
             <p className="mt-1 mb-0 text-sm text-[var(--keepers-muted)]">
-              Marshall recommendations awaiting Admin decision
+              Ranger recommendations awaiting Admin decision
             </p>
           </div>
           {(upgrades.data || []).length === 0 ? (
@@ -390,7 +402,7 @@ export default function ProgressionPage() {
           <div className="border-b border-[var(--keepers-line)] px-5 py-4">
             <h2 className="font-display m-0 text-2xl">Club role promotions</h2>
             <p className="mt-1 mb-0 text-sm text-[var(--keepers-muted)]">
-              Separate from driving levels — Pre-Marshall / Marshall permissions
+              Separate from driving levels — Pre-Ranger / Ranger permissions
             </p>
           </div>
           {(rolePromos.data || []).length === 0 ? (
@@ -486,6 +498,8 @@ export default function ProgressionPage() {
                 <tr>
                   <th>Member</th>
                   <th>Driving level</th>
+                  <th>Stage</th>
+                  <th>Completed drives</th>
                   <th>Club roles</th>
                   <th>Pending</th>
                   <th />
@@ -501,13 +515,26 @@ export default function ProgressionPage() {
                       </p>
                     </td>
                     <td>
-                      <p className="m-0">{m.level?.displayName || m.level?.name || "—"}</p>
+                      <p className="m-0">
+                        {m.level?.stageLabel ||
+                          m.level?.displayName ||
+                          m.level?.name ||
+                          "—"}
+                      </p>
                       <p className="mt-1 mb-0 text-xs text-[var(--keepers-muted)]">
                         {m.level
                           ? `${m.level.rankGroupLabel || ""} · ${m.level.rank}/21`
                           : "No level"}
                       </p>
                     </td>
+                    <td className="text-sm">
+                      {m.level?.stageNumber != null
+                        ? `${m.level.stageNumber} of 3`
+                        : m.level?.levelNumber != null
+                          ? `${m.level.levelNumber} of 3`
+                          : "—"}
+                    </td>
+                    <td className="text-sm">{m.completedTrips ?? 0}</td>
                     <td className="text-sm">
                       {(m.roles || []).map((r) => r.code).join(", ") || "—"}
                     </td>
@@ -616,20 +643,37 @@ export default function ProgressionPage() {
                 Current driving level
               </p>
               <p className="mt-2 mb-0 text-xl font-medium">
-                {detailProgression?.currentLevel?.displayName ||
+                {detailProgression?.stageLabel ||
+                  detailProgression?.currentLevel?.stageLabel ||
+                  detailProgression?.currentLevel?.displayName ||
                   detailProgression?.currentLevel?.name ||
                   "—"}
               </p>
               <p className="mt-1 mb-0 text-sm text-[var(--keepers-muted)]">
-                {detailProgression?.currentLevel?.rank
-                  ? `Position ${detailProgression.currentLevel.rank} of 21`
+                {detailProgression?.stageNumber != null
+                  ? `Stage ${detailProgression.stageNumber} of 3`
                   : null}
+                {detailProgression?.currentLevel?.rank
+                  ? ` · Path ${detailProgression.currentLevel.rank} of 21`
+                  : null}
+              </p>
+              <p className="mt-1 mb-0 text-sm text-[var(--keepers-muted)]">
+                Completed drives: {detailProgression?.completedTrips ?? "—"}
+                {detailProgression?.nextStageTarget != null
+                  ? ` · Next target: ${detailProgression.nextStageTarget}`
+                  : null}
+                {detailProgression?.remainingDrives != null
+                  ? ` · Remaining: ${detailProgression.remainingDrives}`
+                  : null}
+              </p>
+              <p className="mt-1 mb-0 text-sm text-[var(--keepers-muted)]">
                 {detailProgression?.nextLevel
-                  ? ` · Next: ${
+                  ? `Next: ${
+                      detailProgression.nextLevel.stageLabel ||
                       detailProgression.nextLevel.displayName ||
                       detailProgression.nextLevel.name
                     }`
-                  : " · Final level"}
+                  : "Final level"}
               </p>
               {detailProgression?.currentLevel?.description ? (
                 <p className="mt-2 mb-0 text-sm text-[var(--keepers-muted)]">
@@ -790,7 +834,7 @@ export default function ProgressionPage() {
               </p>
               {activeUpgrade.recommendation_notes ? (
                 <p className="m-0 text-sm text-[var(--keepers-muted)]">
-                  Marshall notes: {activeUpgrade.recommendation_notes}
+                  Ranger notes: {activeUpgrade.recommendation_notes}
                 </p>
               ) : null}
             </>

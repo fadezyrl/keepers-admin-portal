@@ -63,7 +63,7 @@ function mapTripReview(row, { includeModeration = false } = {}) {
   return base;
 }
 
-function mapMarshallReview(row, { includeModeration = false } = {}) {
+function mapRangerReview(row, { includeModeration = false } = {}) {
   const base = {
     id: row.id,
     tripId: row.trip_id,
@@ -132,9 +132,9 @@ async function assertAttendedReviewer(tripId, reviewerId) {
 }
 
 /**
- * Reviewable Marshalls: trip organizer (leader) + convoy support + assigned pre-marshalls.
+ * Reviewable Rangers: trip organizer (leader) + convoy support + assigned pre-marshalls.
  */
-async function listReviewableMarshallIds(tripId, organizerId) {
+async function listReviewableRangerIds(tripId, organizerId) {
   const [support, assigned] = await Promise.all([
     query(
       `SELECT user_id
@@ -157,7 +157,7 @@ async function listReviewableMarshallIds(tripId, organizerId) {
   return [...ids];
 }
 
-async function loadMarshallProfiles(ids) {
+async function loadRangerProfiles(ids) {
   if (!ids.length) return [];
   const res = await query(
     `SELECT mp.id, mp.first_name, mp.last_name, mp.username, mp.avatar_url,
@@ -207,8 +207,8 @@ async function getReviewEligibility(tripId, actor) {
   const completed = trip.status === 'completed';
   const canReviewTrip = completed && attended;
 
-  const marshallIds = await listReviewableMarshallIds(tripId, trip.organizer_id);
-  const marshalls = (await loadMarshallProfiles(marshallIds)).filter(
+  const marshallIds = await listReviewableRangerIds(tripId, trip.organizer_id);
+  const marshalls = (await loadRangerProfiles(marshallIds)).filter(
     (m) => m.id !== actor.id,
   );
 
@@ -239,7 +239,7 @@ async function getReviewEligibility(tripId, actor) {
 
   const supportId = supportRow.rows[0]?.user_id || null;
   const assignedIds = new Set(assignedRows.rows.map((r) => r.user_id));
-  const reviewedMarshallIds = new Set(
+  const reviewedRangerIds = new Set(
     myMarshallReviews.rows.map((r) => r.marshall_id),
   );
 
@@ -267,14 +267,14 @@ async function getReviewEligibility(tripId, actor) {
       ...m,
       roleLabel:
         m.id === trip.organizer_id
-          ? 'Trip Marshall'
+          ? 'Trip Ranger'
           : m.id === supportId
-            ? 'Support Marshall'
+            ? 'Support Ranger'
             : assignedIds.has(m.id)
-              ? 'Pre-Marshall'
-              : 'Marshall',
-      alreadyReviewed: reviewedMarshallIds.has(m.id),
-      canReview: canReviewTrip && !reviewedMarshallIds.has(m.id),
+              ? 'Pre-Ranger'
+              : 'Ranger',
+      alreadyReviewed: reviewedRangerIds.has(m.id),
+      canReview: canReviewTrip && !reviewedRangerIds.has(m.id),
     })),
   };
 }
@@ -438,7 +438,7 @@ async function getTripReviewSummary(tripId) {
   };
 }
 
-async function createMarshallReview(tripId, payload, actor, req) {
+async function createRangerReview(tripId, payload, actor, req) {
   const trip = await loadCompletedTrip(tripId);
   await assertAttendedReviewer(tripId, actor.id);
 
@@ -450,12 +450,12 @@ async function createMarshallReview(tripId, payload, actor, req) {
     throw new AppError(400, 'INVALID', 'Cannot review yourself');
   }
 
-  const allowed = await listReviewableMarshallIds(tripId, trip.organizer_id);
+  const allowed = await listReviewableRangerIds(tripId, trip.organizer_id);
   if (!allowed.includes(marshallId)) {
     throw new AppError(
       400,
       'NOT_ASSIGNED',
-      'This member was not a Marshall responsible for this adventure',
+      'This member was not a Ranger responsible for this adventure',
     );
   }
 
@@ -481,7 +481,7 @@ async function createMarshallReview(tripId, payload, actor, req) {
     throw new AppError(
       409,
       'ALREADY_REVIEWED',
-      'You have already reviewed this Marshall for this adventure',
+      'You have already reviewed this Ranger for this adventure',
     );
   }
 
@@ -585,7 +585,7 @@ async function createMarshallReview(tripId, payload, actor, req) {
     [review.id],
   );
 
-  return mapMarshallReview(detail.rows[0]);
+  return mapRangerReview(detail.rows[0]);
 }
 
 async function listMarshallReviewsForTrip(tripId, actor, { page = 1, limit = 20 } = {}) {
@@ -626,14 +626,14 @@ async function listMarshallReviewsForTrip(tripId, actor, { page = 1, limit = 20 
 
   return {
     items: res.rows.map((r) =>
-      mapMarshallReview(r, { includeModeration: isModerator }),
+      mapRangerReview(r, { includeModeration: isModerator }),
     ),
     page,
     limit: safeLimit,
   };
 }
 
-async function getMarshallReviewSummaryForTrip(tripId) {
+async function getRangerReviewSummaryForTrip(tripId) {
   const res = await query(
     `SELECT
        COUNT(*)::int AS review_count,
@@ -665,7 +665,7 @@ async function getMarshallReviewSummaryForTrip(tripId) {
   };
 }
 
-async function getMarshallPublicReviews(marshallId, actor, { page = 1, limit = 20 } = {}) {
+async function getRangerPublicReviews(marshallId, actor, { page = 1, limit = 20 } = {}) {
   const profile = await query(
     `SELECT id, first_name, last_name, username, avatar_url, status, deleted_at
      FROM member_profiles WHERE id = $1`,
@@ -744,7 +744,7 @@ async function getMarshallPublicReviews(marshallId, actor, { page = 1, limit = 2
       },
     },
     items: list.rows.map((r) => ({
-      ...mapMarshallReview(r, { includeModeration: isModerator }),
+      ...mapRangerReview(r, { includeModeration: isModerator }),
       tripTitle: r.trip_title,
       tripDate: r.trip_date,
     })),
@@ -808,7 +808,7 @@ async function moderateTripReview(reviewId, payload, actor, req) {
   return { id: updated.id, status: updated.status };
 }
 
-async function moderateMarshallReview(reviewId, payload, actor, req) {
+async function moderateRangerReview(reviewId, payload, actor, req) {
   if (!hasPermission(actor, 'reviews.moderate')) {
     throw new AppError(403, 'FORBIDDEN', 'Cannot moderate reviews');
   }
@@ -962,7 +962,7 @@ async function listAdminMarshallReviews({
 
   return {
     items: res.rows.map((r) => ({
-      ...mapMarshallReview(r, { includeModeration: true }),
+      ...mapRangerReview(r, { includeModeration: true }),
       tripTitle: r.trip_title,
       tripDate: r.trip_date,
     })),
@@ -994,7 +994,7 @@ async function getTripReviewHistory(reviewId, actor) {
   };
 }
 
-async function getMarshallReviewHistory(reviewId, actor) {
+async function getRangerReviewHistory(reviewId, actor) {
   if (!hasPermission(actor, 'reviews.moderate')) {
     throw new AppError(403, 'FORBIDDEN', 'Cannot view moderation history');
   }
@@ -1023,17 +1023,17 @@ module.exports = {
   createTripReview,
   listTripReviews,
   getTripReviewSummary,
-  createMarshallReview,
+  createRangerReview,
   listMarshallReviewsForTrip,
-  getMarshallReviewSummaryForTrip,
-  getMarshallPublicReviews,
+  getRangerReviewSummaryForTrip,
+  getRangerPublicReviews,
   moderateTripReview,
-  moderateMarshallReview,
+  moderateRangerReview,
   listAdminTripReviews,
   listAdminMarshallReviews,
   getTripReviewHistory,
-  getMarshallReviewHistory,
-  listReviewableMarshallIds,
+  getRangerReviewHistory,
+  listReviewableRangerIds,
   clampScore,
   round1,
 };

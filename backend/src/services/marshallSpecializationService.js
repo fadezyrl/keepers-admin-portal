@@ -68,7 +68,7 @@ async function listForUsers(userIds) {
   return map;
 }
 
-async function assertMarshallCapable(client, userId) {
+async function assertRangerCapable(client, userId) {
   const roles = await client.query(
     `SELECT r.code
      FROM user_roles ur
@@ -82,7 +82,7 @@ async function assertMarshallCapable(client, userId) {
     throw new AppError(
       400,
       'SPECIALIZATION_REQUIRES_MARSHALL',
-      'Specializations can only be assigned to members with Marshall or Pre-Marshall club role',
+      'Specializations can only be assigned to members with Ranger or Pre-Ranger club role',
     );
   }
   return codes;
@@ -110,7 +110,7 @@ async function resolveSpecializationIds(client, codes) {
 }
 
 /**
- * Replace the full set of specializations for a Marshall.
+ * Replace the full set of specializations for a Ranger.
  * Does not grant or remove club roles.
  */
 async function setMemberSpecializations(memberId, specializationCodes, actor, req) {
@@ -118,7 +118,7 @@ async function setMemberSpecializations(memberId, specializationCodes, actor, re
     !hasPermission(actor, 'members.manage') &&
     !hasPermission(actor, 'roles.assign')
   ) {
-    throw new AppError(403, 'FORBIDDEN', 'Cannot manage Marshall specializations');
+    throw new AppError(403, 'FORBIDDEN', 'Cannot manage Ranger specializations');
   }
 
   const codes = Array.isArray(specializationCodes) ? specializationCodes : [];
@@ -132,7 +132,7 @@ async function setMemberSpecializations(memberId, specializationCodes, actor, re
       throw new AppError(404, 'NOT_FOUND', 'Member not found');
     }
 
-    await assertMarshallCapable(client, memberId);
+    await assertRangerCapable(client, memberId);
     const ids = await resolveSpecializationIds(client, codes);
 
     await client.query(

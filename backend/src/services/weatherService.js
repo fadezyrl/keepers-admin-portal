@@ -1,9 +1,10 @@
 /**
  * Location + date forecast via Open-Meteo (no API key).
- * Never fabricates data; returns unavailable when coords/date cannot be forecast.
+ * Never fabricates data; geocodes place name when coords are missing.
  */
 const { AppError } = require('../utils/AppError');
 const { query } = require('../config/db');
+const { geocodePlace } = require('./geocodeService');
 
 const FORECAST_HORIZON_DAYS = 16;
 
@@ -53,6 +54,86 @@ function daysFromToday(dateYmd) {
   return Math.round((b - a) / 86400000);
 }
 
+function hasValidCoords(lat, lon) {
+  return (
+    lat != null &&
+    lon != null &&
+    Number.isFinite(lat) &&
+    Number.isFinite(lon) &&
+    !(lat === 0 && lon === 0)
+  );
+}
+
+async function persistTripCoords(tripId, latitude, longitude, locationLabel) {
+  try {
+    await query(
+      `UPDATE trips
+       SET latitude = $2,
+           longitude = $3,
+           location_label = COALESCE(NULLIF(TRIM(location_label), ''), $4, location_label),
+           updated_at = NOW()
+       WHERE id = $1
+         AND deleted_at IS NULL
+         AND (latitude IS NULL OR longitude IS NULL)`,
+      [tripId, latitude, longitude, locationLabel || null],
+    );
+  } catch {
+    // Non-fatal: weather can still use in-memory coords for this request
+  }
+}
+
+/**
+ * Resolve lat/lng from stored coords or by geocoding destination / label.
+ */
+async function resolveTripCoordinates(trip) {
+  let lat = trip.latitude != null ? Number(trip.latitude) : null;
+  let lon = trip.longitude != null ? Number(trip.longitude) : null;
+  if (hasValidCoords(lat, lon)) {
+    return {
+      latitude: lat,
+      longitude: lon,
+      locationLabel: trip.location_label || trip.destination || null,
+      geocoded: false,
+    };
+  }
+
+  const place =
+    (trip.location_label && String(trip.location_label).trim()) ||
+    (trip.destination && String(trip.destination).trim()) ||
+    null;
+  if (!place) {
+    return {
+      latitude: null,
+      longitude: null,
+      locationLabel: null,
+      geocoded: false,
+      geocodeFailed: true,
+      message: 'Forecast unavailable — drive location coordinates are not set.',
+    };
+  }
+
+  const hit = await geocodePlace(place);
+  if (!hit) {
+    return {
+      latitude: null,
+      longitude: null,
+      locationLabel: place,
+      geocoded: false,
+      geocodeFailed: true,
+      message: `Forecast unavailable — could not find coordinates for “${place}”.`,
+    };
+  }
+
+  await persistTripCoords(trip.id, hit.latitude, hit.longitude, place);
+
+  return {
+    latitude: hit.latitude,
+    longitude: hit.longitude,
+    locationLabel: place,
+    geocoded: true,
+  };
+}
+
 async function getTripWeather(tripId) {
   const res = await query(
     `SELECT id, title, trip_date, destination, location_label, latitude, longitude
@@ -63,9 +144,10 @@ async function getTripWeather(tripId) {
   if (!trip) throw new AppError(404, 'NOT_FOUND', 'Trip not found');
 
   const date = toDateOnly(trip.trip_date);
-  const lat = trip.latitude != null ? Number(trip.latitude) : null;
-  const lon = trip.longitude != null ? Number(trip.longitude) : null;
-  const locationLabel = trip.location_label || trip.destination || null;
+  const resolved = await resolveTripCoordinates(trip);
+  const lat = resolved.latitude;
+  const lon = resolved.longitude;
+  const locationLabel = resolved.locationLabel;
 
   const base = {
     tripId: trip.id,
@@ -84,10 +166,12 @@ async function getTripWeather(tripId) {
     message: null,
   };
 
-  if (lat == null || lon == null || !Number.isFinite(lat) || !Number.isFinite(lon)) {
+  if (!hasValidCoords(lat, lon)) {
     return {
       ...base,
-      message: 'Forecast unavailable — drive location coordinates are not set.',
+      message:
+        resolved.message ||
+        'Forecast unavailable — drive location coordinates are not set.',
     };
   }
   if (!date) {
@@ -154,7 +238,9 @@ async function getTripWeather(tripId) {
     ...base,
     available: true,
     kind: 'forecast',
-    summary: 'Drive-day forecast',
+    summary: resolved.geocoded
+      ? 'Drive-day forecast (from location name)'
+      : 'Drive-day forecast',
     temperatureMaxC:
       daily.temperature_2m_max?.[idx] != null
         ? Number(daily.temperature_2m_max[idx])
@@ -175,4 +261,6 @@ async function getTripWeather(tripId) {
 
 module.exports = {
   getTripWeather,
+  resolveTripCoordinates,
+  hasValidCoords,
 };

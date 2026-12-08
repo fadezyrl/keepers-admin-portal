@@ -36,7 +36,7 @@ describe('mapCelebration', () => {
       id: 'c2',
       promotion_type: 'role_promotion',
       previous_label: 'Member',
-      new_label: 'Pre-Marshall',
+      new_label: 'Pre-Ranger',
       previous_code: 'member',
       new_code: 'pre_marshall',
       source_id: 'r1',

@@ -75,10 +75,10 @@ export const ROLE_META: Record<RoleCode, RoleMeta> = {
     code: "admin",
     name: "Admin",
     shortDescription:
-      "Manages members, Marshalls, Pre-Marshalls, trips, registrations, content, ratings and membership upgrade approvals.",
+      "Manages members, Rangers, Pre-Rangers, trips, registrations, content, ratings and membership upgrade approvals.",
     responsibilities: [
       "Approve, reject, deactivate and permanently delete members",
-      "Assign Marshall and Pre-Marshall roles",
+      "Assign Ranger and Pre-Ranger roles",
       "Manage all trips, registrations, ratings and upgrade reviews",
       "Maintain club content, sponsors, documents and settings",
     ],
@@ -86,7 +86,7 @@ export const ROLE_META: Record<RoleCode, RoleMeta> = {
       "Manage the full member directory and account status",
       "Create and manage all drives and registrations",
       "Mark attendance, submit ratings and review upgrade recommendations",
-      "Assign Marshall / Pre-Marshall roles (not Admin)",
+      "Assign Ranger / Pre-Ranger roles (not Admin)",
     ],
     restrictedNotes: [
       "Cannot manage Super Admin unless also Super Admin",
@@ -96,7 +96,7 @@ export const ROLE_META: Record<RoleCode, RoleMeta> = {
   },
   marshall: {
     code: "marshall",
-    name: "Marshall",
+    name: "Ranger",
     shortDescription:
       "Organizes and manages their own drives, participants, attendance, ratings and upgrade recommendations.",
     responsibilities: [
@@ -115,20 +115,20 @@ export const ROLE_META: Record<RoleCode, RoleMeta> = {
       "Upload and manage drive media for their trips",
     ],
     restrictedNotes: [
-      "Cannot manage other Marshalls’ drives",
+      "Cannot manage other Rangers’ drives",
       "Cannot approve membership upgrades or assign roles",
-      "Member access is retained alongside Marshall privileges",
+      "Member access is retained alongside Ranger privileges",
     ],
     assignableByAdmin: true,
   },
   pre_marshall: {
     code: "pre_marshall",
-    name: "Pre-Marshall",
+    name: "Pre-Ranger",
     shortDescription:
       "Assists with assigned drives and has limited, view-only access to assigned drive information.",
     responsibilities: [
       "View drives they are assigned to assist",
-      "Support Marshalls with limited operational visibility",
+      "Support Rangers with limited operational visibility",
     ],
     accessGains: [
       "View details for drives they are assigned to",
@@ -172,7 +172,7 @@ export const MATRIX_CATEGORIES: MatrixCategory[] = [
         id: "trips.view",
         label: "View trips",
         permissions: ["trips.read"],
-        // trips.read is granted to Member and Pre-Marshall for published trips.
+        // trips.read is granted to Member and Pre-Ranger for published trips.
         effective: {
           super_admin: "allowed",
           admin: "allowed",
@@ -260,7 +260,7 @@ export const MATRIX_CATEGORIES: MatrixCategory[] = [
       {
         id: "registrations.manage",
         label: "Manage registrations",
-        // Global list stays admin-only; Marshall reviews own drives via trips.manage_own + organizer_id.
+        // Global list stays admin-only; Ranger reviews own drives via trips.manage_own + organizer_id.
         permissions: ["registrations.manage", "trips.manage", "trips.manage_own"],
         effective: {
           super_admin: "allowed",
@@ -273,7 +273,7 @@ export const MATRIX_CATEGORIES: MatrixCategory[] = [
       {
         id: "attendance.mark",
         label: "Mark attendance",
-        // Pre-Marshall has attendance.mark in seed, but service requires organizer/admin.
+        // Pre-Ranger has attendance.mark in seed, but service requires organizer/admin.
         permissions: ["attendance.mark", "trips.manage_own", "trips.manage"],
         effective: {
           super_admin: "allowed",
@@ -354,12 +354,12 @@ export const MATRIX_CATEGORIES: MatrixCategory[] = [
       },
       {
         id: "roles.assign_marshall",
-        label: "Assign Marshall roles",
+        label: "Assign Ranger roles",
         permissions: ["roles.assign"],
       },
       {
         id: "roles.assign_pre_marshall",
-        label: "Assign Pre-Marshall roles",
+        label: "Assign Pre-Ranger roles",
         permissions: ["roles.assign"],
       },
       {

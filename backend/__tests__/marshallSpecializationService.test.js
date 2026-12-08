@@ -14,7 +14,7 @@ describe('marshall specialization catalog mapping', () => {
     const mapped = mapSpecialization({
       id: '1',
       code: 'desert',
-      name: 'Desert Marshall',
+      name: 'Desert Ranger',
       description: 'Desert routes',
       icon_key: 'sun',
       accent_token: 'dune',

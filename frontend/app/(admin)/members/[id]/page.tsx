@@ -325,14 +325,14 @@ function MemberDetailInner() {
           </section>
 
           <section className="panel p-6">
-            <h3 className="font-display m-0 text-xl">Marshall specializations</h3>
+            <h3 className="font-display m-0 text-xl">Ranger specializations</h3>
             <p className="mt-2 mb-4 text-sm text-[var(--keepers-muted)]">
-              Expertise tags only — they never replace the club Marshall role or grant
+              Expertise tags only — they never replace the club Ranger role or grant
               privileges.
             </p>
             {!isMarshallCapable ? (
               <p className="m-0 text-sm text-[var(--keepers-muted)]">
-                Assign Marshall or Pre-Marshall role before adding specializations.
+                Assign Ranger or Pre-Ranger role before adding specializations.
               </p>
             ) : (
               <>

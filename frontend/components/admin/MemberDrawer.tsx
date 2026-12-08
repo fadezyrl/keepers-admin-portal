@@ -21,8 +21,8 @@ import type { MarshallSpecialization } from "@/lib/types";
 
 const QUICK_ROLES = [
   { code: "member", label: "Member" },
-  { code: "pre_marshall", label: "Pre-Marshall" },
-  { code: "marshall", label: "Marshall" },
+  { code: "pre_marshall", label: "Pre-Ranger" },
+  { code: "marshall", label: "Ranger" },
 ] as const;
 
 function roleLabel(code: string) {
@@ -321,14 +321,14 @@ export function MemberDrawer({
             </div>
 
             <div>
-              <p className="form-label">Marshall specializations</p>
+              <p className="form-label">Ranger specializations</p>
               <p className="m-0 mb-3 text-sm text-[var(--keepers-muted)]">
-                Expertise tags only — they never replace the club Marshall role or grant
+                Expertise tags only — they never replace the club Ranger role or grant
                 privileges.
               </p>
               {!isMarshallCapable ? (
                 <p className="m-0 text-sm text-[var(--keepers-muted)]">
-                  Assign Marshall or Pre-Marshall role before adding specializations.
+                  Assign Ranger or Pre-Ranger role before adding specializations.
                 </p>
               ) : (
                 <>

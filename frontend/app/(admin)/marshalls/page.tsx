@@ -127,7 +127,7 @@ export default function MarshallsPage() {
   return (
     <div>
       <PageHeader
-        title="Marshalls"
+        title="Rangers"
         subtitle="Club roles stay separate from expertise specializations. Open a profile to assign both."
       />
 
@@ -137,15 +137,15 @@ export default function MarshallsPage() {
         loading={loading}
         refreshing={refreshing}
         error={error}
-        emptyTitle="No marshalls yet"
-        emptyDescription="Assign marshall or pre_marshall roles from a member profile."
+        emptyTitle="No Rangers yet"
+        emptyDescription="Assign Ranger or Pre-Ranger roles from a member profile."
         onRowClick={(m) => setDrawerId(m.id)}
         toolbar={
           <FilterBar>
             <SearchInput
               value={q}
               onChange={setQ}
-              placeholder="Search marshalls…"
+              placeholder="Search Rangers…"
               className="max-w-sm min-w-[14rem] flex-1"
             />
             <select

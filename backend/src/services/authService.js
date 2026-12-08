@@ -19,7 +19,7 @@ async function getMembershipLevelByCode(code) {
 }
 
 /**
- * Public catalog for signup "Your Level" — only ranks below Pre-Marshall.
+ * Public catalog for signup "Your Level" — only ranks below Pre-Ranger.
  */
 async function listSignupLevels() {
   const res = await query(
@@ -76,13 +76,13 @@ async function signup(payload, req) {
       throw new AppError(
         400,
         'LEVEL_REQUIRED',
-        'Your Level is required. Choose a driving level below Pre-Marshall.',
+        'Your Level is required. Choose a driving level below Pre-Ranger.',
       );
     }
     throw new AppError(
       400,
       'LEVEL_NOT_ALLOWED',
-      'Selected level is not allowed at signup. Choose a level below Pre-Marshall.',
+      'Selected level is not allowed at signup. Choose a level below Pre-Ranger.',
     );
   }
 
@@ -111,7 +111,7 @@ async function signup(payload, req) {
     throw new AppError(
       400,
       'LEVEL_NOT_FOUND',
-      'Selected driving level is not available. Choose another level below Pre-Marshall.',
+      'Selected driving level is not available. Choose another level below Pre-Ranger.',
     );
   }
   const memberRole = await getRoleByCode('member');

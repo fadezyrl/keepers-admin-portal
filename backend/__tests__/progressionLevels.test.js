@@ -8,6 +8,9 @@ const {
   SIGNUP_LEVEL_CODES,
   isSignupAllowedLevelCode,
   resolveSignupLevelCode,
+  minTripsToReachLevel,
+  stageLabelForLevel,
+  normalizeStageThresholds,
 } = require('../src/services/progressionLevels');
 
 describe('progressionLevels', () => {
@@ -23,6 +26,9 @@ describe('progressionLevels', () => {
     assert.equal(resolveLevelCode('Advanced+ 1'), 'advanced_plus_1');
     assert.equal(resolveLevelCode('Pre-Marshall 2'), 'pre_marshall_2');
     assert.equal(resolveLevelCode('Marshall 3'), 'marshall_3');
+    assert.equal(resolveLevelCode('Pre-Ranger 2'), 'pre_marshall_2');
+    assert.equal(resolveLevelCode('Ranger 3'), 'marshall_3');
+    assert.equal(resolveLevelCode('Ranger Stage 1'), 'marshall_1');
   });
 
   it('triggers club-role requests only at Pre-Marshall 1 and Marshall 1', () => {
@@ -49,8 +55,24 @@ describe('progressionLevels', () => {
     });
     assert.equal(formatted.rankGroupLabel, RANK_GROUP_LABELS.intermediate_plus);
     assert.equal(formatted.levelNumber, 2);
+    assert.equal(formatted.stageNumber, 2);
     assert.equal(formatted.rank, 8);
     assert.equal(formatted.displayName, 'Intermediate+ 2');
+    assert.equal(formatted.stageLabel, 'Intermediate+ Stage 2');
+  });
+
+  it('computes cumulative 3/6/15 stage gates without resetting lifetime trips', () => {
+    assert.equal(minTripsToReachLevel('junior', 1), 0);
+    assert.equal(minTripsToReachLevel('junior', 2), 3);
+    assert.equal(minTripsToReachLevel('junior', 3), 6);
+    assert.equal(minTripsToReachLevel('intermediate', 1), 15);
+    assert.equal(minTripsToReachLevel('intermediate', 2), 18);
+    assert.equal(minTripsToReachLevel('intermediate', 3), 21);
+    assert.equal(minTripsToReachLevel('intermediate_plus', 1), 30);
+    assert.equal(minTripsToReachLevel('marshall', 3), 96);
+    assert.deepEqual(normalizeStageThresholds([3, 6, 15]), [3, 6, 15]);
+    assert.deepEqual(normalizeStageThresholds('bad'), [3, 6, 15]);
+    assert.equal(stageLabelForLevel('junior', 2), 'Junior Stage 2');
   });
 
   it('covers all seven rank groups', () => {
