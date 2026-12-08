@@ -27,6 +27,7 @@ export const queryKeys = {
     list: (params: Record<string, unknown>) => ["trips", "list", params] as const,
     detail: (id: string) => ["trips", "detail", id] as const,
     calendar: (from: string, to: string) => ["trips", "calendar", from, to] as const,
+    categories: () => ["trips", "categories"] as const,
   },
   registrations: {
     all: ["registrations"] as const,

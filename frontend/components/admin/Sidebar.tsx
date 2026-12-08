@@ -25,6 +25,7 @@ const NAV_GROUPS = [
     label: "Operations",
     items: [
       { href: "/trips", label: "Trips" },
+      { href: "/categories", label: "Categories" },
       { href: "/calendar", label: "Calendar" },
       { href: "/registrations", label: "Registrations" },
       { href: "/events", label: "Events" },

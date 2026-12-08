@@ -38,8 +38,26 @@ router.get(
 
 router.get(
   '/categories',
-  asyncHandler(async (_req, res) => {
-    return ok(res, tripService.listTripCategoryCatalog());
+  asyncHandler(async (req, res) => {
+    const includeInactive =
+      hasPermission(req.user, 'trips.manage') &&
+      req.query.includeInactive === 'true';
+    const data = await tripService.listTripCategoryCatalog({ includeInactive });
+    return ok(res, data);
+  }),
+);
+
+router.patch(
+  '/categories/:code',
+  requirePermission('trips.manage'),
+  asyncHandler(async (req, res) => {
+    const data = await tripService.updateTripCategory(
+      req.params.code,
+      req.body || {},
+      req.user,
+      req,
+    );
+    return ok(res, data, 'Category updated');
   }),
 );
 

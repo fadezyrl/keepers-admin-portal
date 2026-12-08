@@ -75,37 +75,61 @@ async function resolveLocationPayload(payload) {
   };
 }
 
-async function resolveCategoryIdsByNames(client, names) {
-  const unique = [...new Set((names || []).map((n) => String(n).trim()).filter(Boolean))];
-  if (!unique.length) return [];
+/**
+ * Resolve category tokens (display name or stable code) to DB rows.
+ * Preserves caller order. Codes stay the source of identity.
+ */
+async function resolveCategories(client, tokens) {
+  const unique = [
+    ...new Set((tokens || []).map((n) => String(n).trim()).filter(Boolean)),
+  ];
+  if (!unique.length) return { ids: [], names: [], rows: [] };
   const runner = client?.query ? client : { query };
   const res = await runner.query(
-    `SELECT id, name FROM trip_categories
-     WHERE is_active = TRUE AND name = ANY($1::text[])
-     ORDER BY display_order ASC, name ASC`,
+    `SELECT id, code, name, description, eyebrow, image_url, display_order
+     FROM trip_categories
+     WHERE is_active = TRUE
+       AND (name = ANY($1::text[]) OR code = ANY($1::text[]))`,
     [unique],
   );
-  if (res.rows.length !== unique.length) {
-    const found = new Set(res.rows.map((r) => r.name));
-    const missing = unique.filter((n) => !found.has(n));
+  const byToken = new Map();
+  for (const row of res.rows) {
+    byToken.set(row.name, row);
+    byToken.set(row.code, row);
+  }
+  const ordered = [];
+  const missing = [];
+  for (const token of unique) {
+    const row = byToken.get(token) || byToken.get(normalizeTripCategoryName(token));
+    if (!row) missing.push(token);
+    else if (!ordered.some((r) => r.id === row.id)) ordered.push(row);
+  }
+  if (missing.length) {
     throw new AppError(
       400,
       'VALIDATION_ERROR',
       `Unknown trip category: ${missing.join(', ')}`,
     );
   }
-  // Preserve caller order
-  const byName = new Map(res.rows.map((r) => [r.name, r.id]));
-  return unique.map((name) => byName.get(name));
+  return {
+    ids: ordered.map((r) => r.id),
+    names: ordered.map((r) => r.name),
+    rows: ordered,
+  };
+}
+
+async function resolveCategoryIdsByNames(client, names) {
+  const resolved = await resolveCategories(client, names);
+  return resolved.ids;
 }
 
 async function syncTripCategoryAssignments(tripId, categoryNames, client = null) {
   const runner = client?.query ? client : { query };
-  const ids = await resolveCategoryIdsByNames(runner, categoryNames);
+  const resolved = await resolveCategories(runner, categoryNames);
   await runner.query(`DELETE FROM trip_category_assignments WHERE trip_id = $1`, [
     tripId,
   ]);
-  for (const categoryId of ids) {
+  for (const categoryId of resolved.ids) {
     await runner.query(
       `INSERT INTO trip_category_assignments (trip_id, category_id)
        VALUES ($1, $2)
@@ -113,12 +137,12 @@ async function syncTripCategoryAssignments(tripId, categoryNames, client = null)
       [tripId, categoryId],
     );
   }
-  const primary = categoryNames[0] || 'Events';
+  const primary = resolved.names[0] || 'Events';
   await runner.query(`UPDATE trips SET category = $1 WHERE id = $2`, [
     primary,
     tripId,
   ]);
-  return categoryNames;
+  return resolved.names;
 }
 
 async function loadCategoriesByTripIds(tripIds) {
@@ -144,16 +168,6 @@ async function loadCategoriesByTripIds(tripIds) {
   return map;
 }
 
-function resolveCategoryFilterName(raw) {
-  const trimmed = typeof raw === 'string' ? raw.trim() : '';
-  if (!trimmed) return null;
-  const byCode = TRIP_CATEGORY_CATALOG.find((c) => c.code === trimmed);
-  if (byCode) return byCode.name;
-  const normalized = normalizeTripCategoryName(trimmed);
-  if (normalized && TRIP_CATEGORIES.includes(normalized)) return normalized;
-  return null;
-}
-
 function parseCategoryFilter({ category, categories }) {
   const raw = [];
   if (Array.isArray(categories)) raw.push(...categories);
@@ -170,30 +184,127 @@ function parseCategoryFilter({ category, categories }) {
   const unique = [];
   const seen = new Set();
   for (const item of raw) {
-    const name = resolveCategoryFilterName(item);
-    if (!name) {
-      throw new AppError(
-        400,
-        'VALIDATION_ERROR',
-        `Invalid drive category. Allowed: ${TRIP_CATEGORIES.join(', ')}`,
-      );
-    }
-    if (seen.has(name)) continue;
-    seen.add(name);
-    unique.push(name);
+    const token = normalizeTripCategoryName(String(item || '').trim());
+    if (!token || seen.has(token)) continue;
+    seen.add(token);
+    unique.push(token);
   }
   return unique;
 }
 
-function listTripCategoryCatalog() {
+function mapCategoryRow(row) {
+  const fallback = TRIP_CATEGORY_CATALOG.find((c) => c.code === row.code);
+  return {
+    id: row.id,
+    code: row.code,
+    name: row.name,
+    description: row.description || fallback?.description || '',
+    eyebrow: row.eyebrow || '',
+    imageUrl: row.image_url || null,
+    displayOrder:
+      row.display_order != null
+        ? Number(row.display_order)
+        : fallback?.displayOrder || 0,
+    isActive: row.is_active !== false,
+  };
+}
+
+async function listTripCategoryCatalog({ includeInactive = false } = {}) {
+  try {
+    const res = await query(
+      `SELECT id, code, name, description, eyebrow, image_url, display_order, is_active
+       FROM trip_categories
+       WHERE ($1::boolean = TRUE OR is_active = TRUE)
+       ORDER BY display_order ASC, name ASC`,
+      [includeInactive],
+    );
+    if (res.rows.length) {
+      return { items: res.rows.map(mapCategoryRow) };
+    }
+  } catch {
+    // fall through to constants when table/columns are not migrated yet
+  }
   return {
     items: TRIP_CATEGORY_CATALOG.map((item) => ({
+      id: null,
       code: item.code,
       name: item.name,
       description: item.description,
+      eyebrow: '',
+      imageUrl: null,
       displayOrder: item.displayOrder,
+      isActive: true,
     })),
   };
+}
+
+async function updateTripCategory(code, payload, actor, req) {
+  if (!hasPermission(actor, 'trips.manage') && !hasPermission(actor, 'content.manage')) {
+    throw new AppError(403, 'FORBIDDEN', 'Cannot update trip categories');
+  }
+  const existing = await query(
+    `SELECT id, code, name, description, eyebrow, image_url, display_order, is_active
+     FROM trip_categories WHERE code = $1 LIMIT 1`,
+    [code],
+  );
+  const row = existing.rows[0];
+  if (!row) throw new AppError(404, 'NOT_FOUND', 'Category not found');
+
+  const nextName =
+    payload.name != null ? String(payload.name).trim() : row.name;
+  if (!nextName) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Category name is required');
+  }
+
+  const nextDescription =
+    payload.description != null
+      ? String(payload.description)
+      : row.description;
+  const nextEyebrow =
+    payload.eyebrow != null ? String(payload.eyebrow).trim() : row.eyebrow || '';
+  const nextImageUrl =
+    payload.imageUrl !== undefined
+      ? payload.imageUrl
+        ? String(payload.imageUrl).trim()
+        : null
+      : row.image_url;
+  const nextOrder =
+    payload.displayOrder != null
+      ? Number(payload.displayOrder)
+      : row.display_order;
+
+  const updated = await query(
+    `UPDATE trip_categories
+     SET name = $2,
+         description = $3,
+         eyebrow = $4,
+         image_url = $5,
+         display_order = $6,
+         updated_at = NOW()
+     WHERE code = $1
+     RETURNING id, code, name, description, eyebrow, image_url, display_order, is_active`,
+    [code, nextName, nextDescription, nextEyebrow, nextImageUrl, nextOrder],
+  );
+
+  // Keep denormalized trips.category in sync when display name changes
+  if (nextName !== row.name) {
+    await query(`UPDATE trips SET category = $1 WHERE category = $2`, [
+      nextName,
+      row.name,
+    ]);
+  }
+
+  await writeAudit({
+    actorId: actor.id,
+    action: 'trip_categories.update',
+    entityType: 'trip_categories',
+    entityId: row.id,
+    metadata: { code, name: nextName },
+    req,
+  });
+  cachePresets.trip('trip_categories.update');
+
+  return mapCategoryRow(updated.rows[0]);
 }
 
 async function syncConvoyAfterRegistration(tripId, userId, status) {
@@ -577,8 +688,7 @@ async function listTrips({
   const categoryFilter = parseCategoryFilter({ category, categories });
   if (categoryFilter.length) {
     params.push(categoryFilter);
-    // Match join-table assignments OR legacy denormalized trips.category
-    // so admin-created drives still appear when assignment rows are missing.
+    // Match by category name or stable code on assignments, plus denormalized label.
     where.push(`(
       EXISTS (
         SELECT 1
@@ -586,7 +696,10 @@ async function listTrips({
         JOIN trip_categories tc ON tc.id = tca.category_id
         WHERE tca.trip_id = t.id
           AND tc.is_active = TRUE
-          AND tc.name = ANY($${params.length}::text[])
+          AND (
+            tc.name = ANY($${params.length}::text[])
+            OR tc.code = ANY($${params.length}::text[])
+          )
       )
       OR t.category = ANY($${params.length}::text[])
     )`);
@@ -664,9 +777,20 @@ async function createTrip(payload, actor, req) {
 
   let categoryNames;
   try {
-    categoryNames = assertTripCategories(payload, { required: true });
+    const raw = [];
+    if (Array.isArray(payload.categories)) raw.push(...payload.categories);
+    if (payload.category) raw.push(payload.category);
+    const resolved = await resolveCategories(null, raw);
+    if (!resolved.names.length) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'Select at least one trip category');
+    }
+    categoryNames = resolved.names;
   } catch (err) {
-    throw new AppError(400, err.code || 'VALIDATION_ERROR', err.message);
+    throw new AppError(
+      err.status || 400,
+      err.code || 'VALIDATION_ERROR',
+      err.message || 'Invalid trip category',
+    );
   }
   const category = categoryNames[0];
   const tripType = payload.tripType || category;
@@ -813,9 +937,24 @@ async function updateTrip(id, payload, actor, req) {
     (payload.category != null && payload.category !== '')
   ) {
     try {
-      nextCategoryNames = assertTripCategories(payload, { required: true });
+      const raw = [];
+      if (Array.isArray(payload.categories)) raw.push(...payload.categories);
+      if (payload.category) raw.push(payload.category);
+      const resolved = await resolveCategories(null, raw);
+      if (!resolved.names.length) {
+        throw new AppError(
+          400,
+          'VALIDATION_ERROR',
+          'Select at least one trip category',
+        );
+      }
+      nextCategoryNames = resolved.names;
     } catch (err) {
-      throw new AppError(400, err.code || 'VALIDATION_ERROR', err.message);
+      throw new AppError(
+        err.status || 400,
+        err.code || 'VALIDATION_ERROR',
+        err.message || 'Invalid trip category',
+      );
     }
   }
   const nextCategory = nextCategoryNames ? nextCategoryNames[0] : null;
@@ -2144,6 +2283,7 @@ module.exports = {
   TRIP_CATEGORIES,
   TRIP_CATEGORY_CATALOG,
   listTripCategoryCatalog,
+  updateTripCategory,
   syncTripCategoryAssignments,
 };
 
