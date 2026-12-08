@@ -143,7 +143,7 @@ export default function CarouselPage() {
           {items.map((slide) => (
             <article
               key={slide.id}
-              className="panel cursor-pointer overflow-hidden"
+              className="glass-panel cursor-pointer overflow-hidden"
               onClick={() => openEdit(slide)}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}

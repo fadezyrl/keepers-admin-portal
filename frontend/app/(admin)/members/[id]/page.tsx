@@ -142,7 +142,7 @@ function MemberDetailInner() {
       ) : null}
 
       <div className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
-        <section className="panel p-6">
+        <section className="glass-panel p-6">
           <div className="flex flex-wrap items-center gap-3">
             <StatusBadge status={data.status} />
             <span className="text-sm text-[var(--keepers-muted)]">
@@ -226,7 +226,7 @@ function MemberDetailInner() {
         </section>
 
         <div className="space-y-6">
-          <section className="panel p-6">
+          <section className="glass-panel p-6">
             <h3 className="font-display m-0 text-xl">Membership status</h3>
             <label className="mt-4 block">
               <span className="mb-2 block text-[0.68rem] tracking-[0.14em] uppercase text-[var(--keepers-muted)]">
@@ -282,7 +282,7 @@ function MemberDetailInner() {
             </p>
           </section>
 
-          <section className="panel p-6">
+          <section className="glass-panel p-6">
             <h3 className="font-display m-0 text-xl">Roles</h3>
             <ul className="mt-4 list-none space-y-2 p-0">
               {(data.roles || []).length === 0 ? (
@@ -324,7 +324,7 @@ function MemberDetailInner() {
             </form>
           </section>
 
-          <section className="panel p-6">
+          <section className="glass-panel p-6">
             <h3 className="font-display m-0 text-xl">Ranger specializations</h3>
             <p className="mt-2 mb-4 text-sm text-[var(--keepers-muted)]">
               Expertise tags only — they never replace the club Ranger role or grant

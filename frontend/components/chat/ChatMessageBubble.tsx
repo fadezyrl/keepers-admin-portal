@@ -22,10 +22,10 @@ export function ChatMessageBubble({
     <>
       <div
         className={[
-          "max-w-[85%] rounded-lg border px-3 py-2 text-sm",
+          "max-w-[85%] rounded-2xl border px-3 py-2 text-sm shadow-[var(--keepers-shadow-soft)]",
           isMine
-            ? "ml-auto border-[var(--keepers-black)]/20 bg-[var(--keepers-cream)]"
-            : "mr-auto border-[var(--keepers-border)] bg-white",
+            ? "ml-auto border-[var(--keepers-line-strong)] bg-[var(--keepers-elevated-soft)]"
+            : "mr-auto border-[var(--keepers-line)] bg-[var(--keepers-elevated)]",
           failed ? "opacity-80 ring-1 ring-red-400" : "",
         ].join(" ")}
       >
@@ -56,7 +56,7 @@ export function ChatMessageBubble({
             att?.url ? (
               <button
                 type="button"
-                className="block overflow-hidden rounded"
+                className="block overflow-hidden rounded-xl"
                 onClick={() => setLightbox(att.url || null)}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -79,7 +79,7 @@ export function ChatMessageBubble({
                 controls
                 preload="metadata"
                 poster={att.thumbnailUrl || undefined}
-                className="max-h-72 max-w-full rounded"
+                className="max-h-72 max-w-full rounded-xl"
               />
             ) : (
               <p className="m-0 text-[var(--keepers-muted)]">Video unavailable</p>

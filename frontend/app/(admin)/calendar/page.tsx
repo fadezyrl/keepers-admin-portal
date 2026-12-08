@@ -125,8 +125,8 @@ export default function CalendarPage() {
       {error && !data ? <ErrorBlock message={error} /> : null}
 
       {data || (!loading && !error) ? (
-        <div className={`panel overflow-hidden ${refreshing ? "table-refreshing" : ""}`}>
-          <div className="grid grid-cols-7 border-b border-[var(--keepers-line)] bg-[var(--keepers-cream)]">
+        <div className={`glass-panel overflow-hidden ${refreshing ? "table-refreshing" : ""}`}>
+          <div className="grid grid-cols-7 border-b border-[var(--keepers-line)] bg-[var(--keepers-elevated-soft)]">
             {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
               <div
                 key={d}
@@ -145,13 +145,13 @@ export default function CalendarPage() {
                 <div
                   key={key}
                   className={`min-h-[110px] border-r border-b border-[var(--keepers-line)] p-2 ${
-                    inMonth ? "bg-[var(--keepers-white)]" : "bg-[var(--keepers-cream)]/40"
+                    inMonth ? "bg-transparent" : "bg-black/25"
                   }`}
                 >
                   <div
                     className={`text-sm ${
                       isSameDay(day, new Date())
-                        ? "font-semibold text-[var(--keepers-black)]"
+                        ? "font-semibold text-[var(--keepers-orange)]"
                         : "text-[var(--keepers-muted)]"
                     }`}
                   >

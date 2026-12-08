@@ -142,5 +142,5 @@ export function ReputationPanel({
   );
 
   if (embedded) return <div>{body}</div>;
-  return <section className="panel p-6">{body}</section>;
+  return <section className="glass-panel p-6">{body}</section>;
 }

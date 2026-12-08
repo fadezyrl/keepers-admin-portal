@@ -50,12 +50,12 @@ export default function DashboardPage() {
         subtitle="Live club pulse — cached between visits, refreshed in the background."
       />
 
-      <div className="grid gap-px bg-[var(--keepers-line)] sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {stats.map((s) => (
           <Link
             key={s.label}
             href={s.href}
-            className="bg-[var(--keepers-white)] p-5 transition-colors hover:bg-[var(--keepers-cream)]"
+            className="glass-panel p-5 transition-colors hover:bg-white/[0.05]"
           >
             <p className="text-[0.68rem] tracking-[0.14em] uppercase text-[var(--keepers-muted)]">
               {s.label}
@@ -66,7 +66,7 @@ export default function DashboardPage() {
       </div>
 
       <div className="mt-10 grid gap-8 lg:grid-cols-2">
-        <section className="panel">
+        <section className="glass-panel">
           <div className="border-b border-[var(--keepers-line)] px-5 py-4">
             <h2 className="font-display m-0 text-2xl">Upcoming calendar</h2>
           </div>
@@ -81,7 +81,7 @@ export default function DashboardPage() {
                 <li key={t.id}>
                   <button
                     type="button"
-                    className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left hover:bg-[var(--keepers-cream)]/60"
+                    className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left hover:bg-white/[0.04]"
                     onClick={() => setTripId(t.id)}
                   >
                     <div>
@@ -99,7 +99,7 @@ export default function DashboardPage() {
           )}
         </section>
 
-        <section className="panel">
+        <section className="glass-panel">
           <div className="border-b border-[var(--keepers-line)] px-5 py-4">
             <h2 className="font-display m-0 text-2xl">Recent activity</h2>
           </div>

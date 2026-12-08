@@ -12,8 +12,8 @@ export function Skeleton({
 
 export function TableSkeleton({ rows = 6, cols = 5 }: { rows?: number; cols?: number }) {
   return (
-    <div className="panel overflow-hidden" role="status" aria-label="Loading">
-      <div className="border-b border-[var(--keepers-line)] bg-[var(--keepers-cream)] px-4 py-3">
+    <div className="glass-panel overflow-hidden" role="status" aria-label="Loading">
+      <div className="border-b border-[var(--keepers-line)] bg-[var(--keepers-elevated-soft)] px-4 py-3">
         <Skeleton className="h-3 w-40" />
       </div>
       <div className="divide-y divide-[var(--keepers-line)]">

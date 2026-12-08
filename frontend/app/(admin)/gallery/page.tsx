@@ -135,7 +135,7 @@ export default function GalleryPage() {
           {items.map((item) => (
             <article
               key={item.id}
-              className="panel cursor-pointer overflow-hidden"
+              className="glass-panel cursor-pointer overflow-hidden"
               onClick={() => openEdit(item)}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}

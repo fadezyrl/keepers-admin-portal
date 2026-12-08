@@ -116,12 +116,12 @@ export function RoleDetailDrawer({
             {membersQuery.error ? (
               <p className="text-sm text-[var(--keepers-danger)]">{membersQuery.error}</p>
             ) : null}
-            <ul className="m-0 list-none divide-y divide-[var(--keepers-line)] border border-[var(--keepers-line)] p-0">
+            <ul className="glass-panel m-0 list-none divide-y divide-[var(--keepers-line)] overflow-hidden p-0">
               {(membersQuery.data?.items || []).map((m) => (
                 <li key={m.id}>
                   <button
                     type="button"
-                    className="flex w-full items-center justify-between gap-3 px-3 py-3 text-left hover:bg-[var(--keepers-cream)]"
+                    className="flex w-full items-center justify-between gap-3 px-3 py-3 text-left hover:bg-white/[0.04]"
                     onClick={() => onOpenMember(m.id)}
                   >
                     <div>

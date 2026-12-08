@@ -425,7 +425,7 @@ export default function ReviewsPage() {
                   {history.map((h) => (
                     <li
                       key={h.id}
-                      className="border border-[var(--keepers-line)] px-3 py-2 text-sm"
+                      className="rounded-xl border border-[var(--keepers-line)] bg-[var(--keepers-elevated)] px-3 py-2 text-sm shadow-[var(--keepers-shadow-soft)]"
                     >
                       <div>
                         {h.action} · {h.changedBy}

@@ -73,7 +73,7 @@ export default function LoginPage() {
       </section>
 
       <section className="flex items-center justify-center bg-[var(--keepers-black)] px-6 py-16">
-        <div className="w-full max-w-md">
+        <div className="glass-panel w-full max-w-md p-8">
           <BrandLogo
             variant="wordmark"
             tone="dark"

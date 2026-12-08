@@ -10,7 +10,7 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className="mb-8 flex flex-col gap-4 border-b border-[var(--keepers-line)] pb-6 sm:flex-row sm:items-end sm:justify-between">
+    <div className="glass-panel mb-8 flex flex-col gap-4 px-5 py-5 sm:flex-row sm:items-end sm:justify-between">
       <div>
         <h1 className="page-title">{title}</h1>
         {subtitle ? <p className="page-subtitle">{subtitle}</p> : null}

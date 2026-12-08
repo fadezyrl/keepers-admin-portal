@@ -230,7 +230,7 @@ export function PermanentDeleteMemberDialog({
                     return (
                       <li
                         key={trip.id}
-                        className="rounded border border-[var(--keepers-line)] p-3"
+                        className="glass-panel p-3"
                       >
                         <div className="text-sm font-medium">{trip.title}</div>
                         <div className="text-xs text-[var(--keepers-muted)]">

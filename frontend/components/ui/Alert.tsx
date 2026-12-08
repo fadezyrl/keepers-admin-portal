@@ -15,7 +15,9 @@ export function Alert({
         : "border-[var(--keepers-line-strong)] text-[var(--keepers-ink)]";
 
   return (
-    <div className={`border px-4 py-3 text-sm ${border} bg-[var(--keepers-white)]`}>
+    <div
+      className={`glass-panel px-4 py-3 text-sm ${border}`}
+    >
       {children}
     </div>
   );

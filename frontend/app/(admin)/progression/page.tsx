@@ -296,7 +296,7 @@ export default function ProgressionPage() {
       />
 
       {dash ? (
-        <div className="mb-8 grid gap-px bg-[var(--keepers-line)] sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[
             {
               label: "Pending level upgrades",
@@ -315,7 +315,7 @@ export default function ProgressionPage() {
               value: dash.membersByRank.filter((r) => r.count > 0).length,
             },
           ].map((s) => (
-            <div key={s.label} className="bg-[var(--keepers-white)] p-5">
+            <div key={s.label} className="glass-panel p-5">
               <p className="text-[0.68rem] tracking-[0.14em] uppercase text-[var(--keepers-muted)]">
                 {s.label}
               </p>
@@ -326,7 +326,7 @@ export default function ProgressionPage() {
       ) : null}
 
       {dash?.membersByRank?.length ? (
-        <section className="panel mb-8">
+        <section className="glass-panel mb-8">
           <div className="border-b border-[var(--keepers-line)] px-5 py-4">
             <h2 className="font-display m-0 text-2xl">Members by rank</h2>
           </div>
@@ -335,7 +335,7 @@ export default function ProgressionPage() {
               <button
                 key={r.code}
                 type="button"
-                className="border-b border-[var(--keepers-line)] px-5 py-4 text-left hover:bg-[var(--keepers-cream)]/60 sm:border-r"
+                className="border-b border-[var(--keepers-line)] px-5 py-4 text-left hover:bg-white/[0.04] sm:border-r"
                 onClick={() => {
                   setRankGroup(r.code);
                   setPage(1);
@@ -352,7 +352,7 @@ export default function ProgressionPage() {
       ) : null}
 
       <div className="mb-10 grid gap-8 lg:grid-cols-2">
-        <section className="panel">
+        <section className="glass-panel">
           <div className="border-b border-[var(--keepers-line)] px-5 py-4">
             <h2 className="font-display m-0 text-2xl">Pending level promotions</h2>
             <p className="mt-1 mb-0 text-sm text-[var(--keepers-muted)]">
@@ -398,7 +398,7 @@ export default function ProgressionPage() {
           )}
         </section>
 
-        <section className="panel">
+        <section className="glass-panel">
           <div className="border-b border-[var(--keepers-line)] px-5 py-4">
             <h2 className="font-display m-0 text-2xl">Club role promotions</h2>
             <p className="mt-1 mb-0 text-sm text-[var(--keepers-muted)]">
@@ -443,7 +443,7 @@ export default function ProgressionPage() {
         </section>
       </div>
 
-      <section className="panel mb-10">
+      <section className="glass-panel mb-10">
         <div className="border-b border-[var(--keepers-line)] px-5 py-4">
           <h2 className="font-display m-0 text-2xl">Member progression</h2>
         </div>
@@ -585,7 +585,7 @@ export default function ProgressionPage() {
       </section>
 
       {dash?.recentlyPromoted?.length ? (
-        <section className="panel mb-10">
+        <section className="glass-panel mb-10">
           <div className="border-b border-[var(--keepers-line)] px-5 py-4">
             <h2 className="font-display m-0 text-2xl">Recently promoted</h2>
           </div>

@@ -152,7 +152,7 @@ export default function TripsPage() {
             {cats.map((name) => (
               <span
                 key={name}
-                className="rounded-full border border-[var(--keepers-line)] bg-[var(--keepers-cream)] px-2 py-0.5 text-[0.65rem] tracking-wide text-[var(--keepers-ink)]"
+                className="rounded-full border border-[var(--keepers-line)] bg-[var(--keepers-elevated)] px-2 py-0.5 text-[0.65rem] tracking-wide text-[var(--keepers-ink)]"
               >
                 {name}
               </span>

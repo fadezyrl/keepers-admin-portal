@@ -174,7 +174,7 @@ export function TripConvoyPanel({ tripId, onMessage }: Props) {
         </p>
       ) : null}
 
-      <div className="rounded-xl border border-[var(--keepers-line)] bg-[var(--keepers-cream)]/30 p-4">
+      <div className="glass-panel p-4">
         <p className="m-0 text-[0.65rem] tracking-[0.14em] uppercase text-[var(--keepers-muted)]">
           Leader
         </p>
@@ -195,7 +195,7 @@ export function TripConvoyPanel({ tripId, onMessage }: Props) {
         )}
       </div>
 
-      <div className="rounded-xl border border-[var(--keepers-line)] p-4">
+      <div className="glass-panel p-4">
         <div className="flex items-center justify-between gap-3">
           <p className="m-0 text-[0.65rem] tracking-[0.14em] uppercase text-[var(--keepers-muted)]">
             Support
@@ -253,8 +253,10 @@ export function TripConvoyPanel({ tripId, onMessage }: Props) {
                     setDirty(true);
                   }}
                   onDragEnd={() => setDragIndex(null)}
-                  className={`flex items-center gap-3 rounded-xl border border-[var(--keepers-line)] px-3 py-3 ${
-                    dragIndex === index ? "bg-[var(--keepers-cream)]" : "bg-white"
+                  className={`flex items-center gap-3 rounded-xl border border-[var(--keepers-line)] px-3 py-3 shadow-[var(--keepers-shadow-soft)] ${
+                    dragIndex === index
+                      ? "bg-[var(--keepers-elevated-soft)]"
+                      : "bg-[var(--keepers-elevated)]"
                   } ${data.canManage ? "cursor-grab active:cursor-grabbing" : ""}`}
                 >
                   <span className="w-6 text-center text-sm text-[var(--keepers-muted)]">

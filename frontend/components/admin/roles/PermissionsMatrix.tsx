@@ -41,7 +41,7 @@ export function PermissionsMatrix({
         ) : null}
       </div>
 
-      <div className="panel overflow-x-auto p-0">
+      <div className="glass-panel overflow-x-auto p-0">
         <table className="admin-table role-matrix-table">
           <thead>
             <tr>

@@ -269,9 +269,9 @@ export function ChatComposer({
   }
 
   return (
-    <div className="space-y-3 border-t border-[var(--keepers-border)] bg-white p-3">
+    <div className="space-y-3 border-t border-[var(--keepers-line)] bg-[rgba(18,18,18,0.35)] p-3">
       {error ? (
-        <p className="m-0 rounded border border-red-300 bg-red-50 px-2 py-1 text-sm text-red-800">
+        <p className="m-0 rounded-2xl border border-[rgba(139,58,47,0.35)] bg-[rgba(139,58,47,0.12)] px-2 py-1 text-sm text-[var(--keepers-danger)]">
           {error}
         </p>
       ) : null}
@@ -280,7 +280,7 @@ export function ChatComposer({
       ) : null}
 
       {pendingVoice ? (
-        <div className="rounded border border-[var(--keepers-border)] p-3">
+        <div className="glass-panel p-3">
           <p className="mb-2 text-xs uppercase tracking-[0.12em] text-[var(--keepers-muted)]">
             Voice preview
           </p>

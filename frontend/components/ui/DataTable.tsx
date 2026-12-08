@@ -82,7 +82,7 @@ export function DataTable<T extends { id: string }>({
         <EmptyBlock title={emptyTitle} description={emptyDescription} />
       ) : (
         <div
-          className={`panel table-scroll ${refreshing ? "table-refreshing" : ""}`}
+          className={`glass-panel table-scroll ${refreshing ? "table-refreshing" : ""}`}
         >
           <table className="admin-table">
             <thead>

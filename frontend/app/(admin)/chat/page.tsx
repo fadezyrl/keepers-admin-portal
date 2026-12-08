@@ -253,12 +253,14 @@ export default function ChatModerationPage() {
       {tab === "reports" ? <ChatReportsPanel /> : null}
 
       {tab === "inbox" && error ? (
-        <p className="border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>
+        <p className="rounded-2xl border border-[rgba(139,58,47,0.35)] bg-[rgba(139,58,47,0.12)] px-3 py-2 text-sm text-[var(--keepers-danger)]">
+          {error}
+        </p>
       ) : null}
 
       {tab === "inbox" ? (
       <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
-        <div className="panel overflow-hidden">
+        <div className="glass-panel overflow-hidden">
           <div className="flex items-center justify-between border-b border-[var(--keepers-border)] px-4 py-3">
             <h2 className="m-0 text-sm font-semibold uppercase tracking-wide">Conversations</h2>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => void loadInbox()}>
@@ -272,8 +274,8 @@ export default function ChatModerationPage() {
                   type="button"
                   onClick={() => void loadMessages(item.id)}
                   className={[
-                    "block w-full px-4 py-3 text-left hover:bg-[var(--keepers-cream)]",
-                    selected === item.id ? "bg-[var(--keepers-cream)]" : "",
+                    "block w-full px-4 py-3 text-left hover:bg-white/[0.04]",
+                    selected === item.id ? "bg-white/[0.06]" : "",
                   ].join(" ")}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -299,7 +301,7 @@ export default function ChatModerationPage() {
           </ul>
         </div>
 
-        <div className="panel flex min-h-[70vh] flex-col overflow-hidden">
+        <div className="glass-panel flex min-h-[70vh] flex-col overflow-hidden">
           <div className="border-b border-[var(--keepers-border)] px-4 py-3">
             <h2 className="m-0 text-sm font-semibold uppercase tracking-wide">
               {selectedItem ? selectedItem.tripTitle : "Messages"}

@@ -63,7 +63,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   }
 
   return (
-    <div className="flex min-h-dvh bg-keepers-ivory">
+    <div className="admin-shell flex min-h-dvh">
       {mobileOpen ? (
         <button
           type="button"
@@ -81,7 +81,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       />
 
       <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
-        <div className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-keepers-greige bg-keepers-white px-4 py-3 lg:hidden">
+        <div className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-white/10 bg-[rgba(18,18,18,0.88)] px-4 py-3 backdrop-blur-md lg:hidden">
           <button
             type="button"
             className="btn btn-secondary btn-sm"

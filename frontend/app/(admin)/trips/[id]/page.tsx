@@ -340,7 +340,7 @@ function TripDetailInner() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1.15fr_0.85fr]">
-        <section className="panel p-6">
+        <section className="glass-panel p-6">
           <h2 className="font-display m-0 text-2xl">Details</h2>
           <form onSubmit={saveNotes} className="mt-5 space-y-4">
             <label className="block">
@@ -580,7 +580,7 @@ function TripDetailInner() {
               </button>
             </div>
 
-            <div className="mt-8 border border-[var(--keepers-danger,#8b1e1e)] bg-[rgba(139,30,30,0.06)] p-4">
+            <div className="mt-8 rounded-xl border border-[var(--keepers-danger,#8b1e1e)] bg-[rgba(139,30,30,0.12)] p-4 shadow-[var(--keepers-shadow-soft)]">
               <h3 className="font-display m-0 text-xl text-[var(--keepers-danger,#8b1e1e)]">
                 Permanent deletion
               </h3>
@@ -624,7 +624,7 @@ function TripDetailInner() {
         </section>
 
         <div className="space-y-6">
-          <section className="panel">
+          <section className="glass-panel">
             <div className="border-b border-[var(--keepers-line)] px-5 py-4">
               <h2 className="font-display m-0 text-2xl">Pre-Rangers</h2>
               <p className="mt-1 mb-0 text-sm text-[var(--keepers-muted)]">
@@ -704,7 +704,7 @@ function TripDetailInner() {
             </div>
           </section>
 
-          <section className="panel">
+          <section className="glass-panel">
             <div className="border-b border-[var(--keepers-line)] px-5 py-4">
               <h2 className="font-display m-0 text-2xl">Convoy</h2>
               <p className="mt-1 mb-0 text-sm text-[var(--keepers-muted)]">
@@ -714,7 +714,7 @@ function TripDetailInner() {
             <TripConvoyPanel tripId={id} onMessage={setMessage} />
           </section>
 
-          <section className="panel">
+          <section className="glass-panel">
             <div className="border-b border-[var(--keepers-line)] px-5 py-4">
               <h2 className="font-display m-0 text-2xl">Participants</h2>
               <p className="mt-1 mb-0 text-sm text-[var(--keepers-muted)]">
@@ -739,7 +739,7 @@ function TripDetailInner() {
                         {p.vehicle ? <span>{p.vehicle}</span> : null}
                       </div>
                       {p.readinessChecklist?.length ? (
-                        <div className="mt-3 rounded-md border border-[var(--keepers-line)] bg-[var(--keepers-cream)]/40 px-3 py-2">
+                        <div className="glass-panel mt-3 px-3 py-2">
                           <p className="m-0 text-[0.65rem] tracking-[0.14em] uppercase text-[var(--keepers-muted)]">
                             Vehicle readiness
                           </p>
@@ -749,7 +749,7 @@ function TripDetailInner() {
                                 key={item.id}
                                 className={`text-sm ${
                                   item.selected
-                                    ? "text-[var(--keepers-black)]"
+                                    ? "text-[var(--keepers-ivory)]"
                                     : "text-[var(--keepers-muted)]"
                                 }`}
                               >
@@ -814,7 +814,7 @@ function TripDetailInner() {
             )}
           </section>
 
-          <section className="panel">
+          <section className="glass-panel">
             <div className="border-b border-[var(--keepers-line)] px-5 py-4">
               <h2 className="font-display m-0 text-2xl">Attendance audit</h2>
               <p className="mt-1 mb-0 text-sm text-[var(--keepers-muted)]">

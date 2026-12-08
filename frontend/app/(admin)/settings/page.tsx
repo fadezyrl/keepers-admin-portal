@@ -255,7 +255,7 @@ export default function SettingsPage() {
         {!settings.loading && !settings.error && (settings.data || []).length > 0 ? (
           <div className="space-y-4">
             {settings.data!.map((s) => (
-              <article key={s.key} className="panel p-5">
+              <article key={s.key} className="glass-panel p-5">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h3 className="m-0 font-mono text-sm tracking-wide">{s.key}</h3>
                   {s.description ? (

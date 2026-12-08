@@ -59,7 +59,7 @@ export default function MediaPage() {
       />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,420px)_1fr]">
-        <form onSubmit={onSubmit} className="panel space-y-5 p-6">
+        <form onSubmit={onSubmit} className="glass-panel space-y-5 p-6">
           <FormField label="Bucket">
             <select
               className="admin-select"
@@ -104,7 +104,7 @@ export default function MediaPage() {
           </button>
         </form>
 
-        <section className="panel p-6">
+        <section className="glass-panel p-6">
           <h2 className="font-display m-0 text-2xl">Recent uploads</h2>
           <p className="mt-1 text-sm text-[var(--keepers-muted)]">
             Session history only — use drawers elsewhere to attach assets without leaving the page.

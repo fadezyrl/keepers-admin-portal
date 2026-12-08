@@ -47,7 +47,7 @@ export function RoleOverview({
           return (
             <article
               key={code}
-              className="panel flex flex-col p-5"
+              className="glass-panel flex flex-col p-5"
               data-role={code}
             >
               <div className="flex items-start justify-between gap-3">

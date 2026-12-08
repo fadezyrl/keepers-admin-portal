@@ -291,7 +291,7 @@ export function ChatReportsPanel() {
 
             {selected.message ? (
               <Field label="Reported message">
-                <div className="rounded-lg border border-[var(--keepers-border)] bg-[var(--keepers-cream)] px-3 py-2">
+                <div className="glass-panel px-3 py-2">
                   {selected.message.deletedAt ? (
                     <p className="m-0 text-[var(--keepers-muted)]">
                       Message already deleted

@@ -102,7 +102,7 @@ export default function CategoriesPage() {
             <button
               key={item.code}
               type="button"
-              className="panel overflow-hidden text-left transition hover:opacity-95"
+              className="glass-panel overflow-hidden text-left transition hover:opacity-95"
               onClick={() => openEdit(item)}
             >
               <div className="relative h-40 bg-[var(--keepers-ink)]">

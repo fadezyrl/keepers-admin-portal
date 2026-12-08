@@ -292,7 +292,7 @@ export default function AcademyPage() {
       />
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <div className="admin-card p-4">
+        <div className="glass-panel p-5">
           <p className="text-[0.65rem] uppercase tracking-[0.16em] text-[var(--keepers-muted)]">
             Learners
           </p>
@@ -300,7 +300,7 @@ export default function AcademyPage() {
             {stats?.learners ?? 0}
           </p>
         </div>
-        <div className="admin-card p-4">
+        <div className="glass-panel p-5">
           <p className="text-[0.65rem] uppercase tracking-[0.16em] text-[var(--keepers-muted)]">
             Lessons in progress
           </p>
@@ -308,7 +308,7 @@ export default function AcademyPage() {
             {stats?.in_progress_lesson_rows ?? 0}
           </p>
         </div>
-        <div className="admin-card p-4">
+        <div className="glass-panel p-5">
           <p className="text-[0.65rem] uppercase tracking-[0.16em] text-[var(--keepers-muted)]">
             Lessons completed
           </p>
@@ -319,7 +319,7 @@ export default function AcademyPage() {
       </div>
 
       {primaryManual?.disclaimer ? (
-        <div className="admin-card border border-[var(--keepers-line)] p-4">
+        <div className="glass-panel p-5">
           <p className="text-[0.65rem] uppercase tracking-[0.16em] text-[var(--keepers-muted)]">
             Safety disclaimer
           </p>
@@ -385,7 +385,7 @@ export default function AcademyPage() {
               <img
                 src={assetUrl(manualPack.manual.coverImageUrl)}
                 alt="Academy manual cover"
-                className="w-full border border-[var(--keepers-line)]"
+                className="w-full rounded-xl border border-[var(--keepers-line)]"
               />
             ) : null}
             <div className="flex flex-wrap gap-2">
@@ -402,7 +402,7 @@ export default function AcademyPage() {
               {manualPack.lessons.map((lesson) => (
                 <li
                   key={lesson.id}
-                  className="flex items-start justify-between gap-3 border border-[var(--keepers-line)] p-3"
+                  className="flex items-start justify-between gap-3 rounded-xl border border-[var(--keepers-line)] bg-[var(--keepers-elevated)] p-3 shadow-[var(--keepers-shadow-soft)]"
                 >
                   <div>
                     <p className="font-medium">

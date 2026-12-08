@@ -139,12 +139,12 @@ export function AssignRoleDrawer({
                 </p>
               ) : null}
               {debouncedPickerQ.trim().length >= 2 && !selectedMember ? (
-                <ul className="mt-2 m-0 max-h-48 list-none overflow-y-auto border border-[var(--keepers-line)] p-0">
+                <ul className="glass-panel mt-2 m-0 max-h-48 list-none overflow-y-auto p-0">
                   {(pickerQuery.data?.items || []).map((m) => (
                     <li key={m.id}>
                       <button
                         type="button"
-                        className="w-full px-3 py-2 text-left text-sm hover:bg-[var(--keepers-cream)]"
+                        className="w-full px-3 py-2 text-left text-sm hover:bg-white/[0.04]"
                         onClick={() => {
                           setSelectedMember(m);
                           setPickerQ(m.name);
@@ -168,7 +168,7 @@ export function AssignRoleDrawer({
               ) : null}
             </div>
           ) : (
-            <div className="rounded-sm bg-[var(--keepers-cream)] px-3 py-3 text-sm">
+            <div className="glass-panel px-3 py-3 text-sm">
               <div className="font-medium">{initialMember.name}</div>
               <div className="text-[var(--keepers-muted)]">
                 @{initialMember.username} · {initialMember.email}
@@ -197,7 +197,7 @@ export function AssignRoleDrawer({
           </FormField>
 
           {mode === "assign" ? (
-            <div className="border border-[var(--keepers-line)] bg-[var(--keepers-ivory)] p-4">
+            <div className="glass-panel p-4">
               <p className="m-0 text-[0.65rem] tracking-[0.14em] uppercase text-[var(--keepers-muted)]">
                 Access they will receive
               </p>
@@ -227,7 +227,7 @@ export function AssignRoleDrawer({
               ) : null}
             </div>
           ) : (
-            <div className="border border-[var(--keepers-line)] bg-[var(--keepers-ivory)] p-4">
+            <div className="glass-panel p-4">
               <p className="m-0 text-sm leading-relaxed">
                 Removing <strong>{meta.name}</strong> will revoke the additional
                 access listed for that role. Backend safeguards still block
