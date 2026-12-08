@@ -72,15 +72,15 @@ export default function LoginPage() {
         </p>
       </section>
 
-      <section className="flex items-center justify-center bg-[var(--keepers-ivory)] px-6 py-16">
+      <section className="flex items-center justify-center bg-[var(--keepers-black)] px-6 py-16">
         <div className="w-full max-w-md">
           <BrandLogo
             variant="wordmark"
-            tone="light"
+            tone="dark"
             height={24}
             className="md:hidden"
           />
-          <h2 className="font-display mt-6 text-4xl text-[var(--keepers-black)] md:mt-0">
+          <h2 className="font-display mt-6 text-4xl text-[var(--keepers-ivory)] md:mt-0">
             Sign in
           </h2>
           <p className="mt-2 text-sm text-[var(--keepers-muted)]">

@@ -1,29 +1,34 @@
 @import "tailwindcss";
 
 :root {
-  --keepers-black: #111110;
-  --keepers-ivory: #f3f0ea;
-  --keepers-cream: #e5e1da;
-  --keepers-greige: #d2cec6;
-  --keepers-stone: #a9a49b;
-  --keepers-white: #ffffff;
-  --keepers-ink: #1c1b19;
-  --keepers-muted: #6f6a63;
-  --keepers-line: rgba(17, 17, 16, 0.12);
-  --keepers-line-strong: rgba(17, 17, 16, 0.22);
-  --keepers-danger: #8b3a2f;
-  --keepers-success: #3d5a45;
-  --keepers-warn: #8a6a2f;
-  --keepers-overlay: rgba(17, 17, 16, 0.42);
-  --keepers-elevated: #ffffff;
-  --keepers-focus: rgba(17, 17, 16, 0.35);
-  --keepers-shadow: 0 18px 48px rgba(17, 17, 16, 0.14);
+  /* Keepers Vision 2030 — match mobile: charcoal + safety orange */
+  --keepers-black: #121212;
+  --keepers-charcoal: #1e1e1e;
+  --keepers-orange: #ff6b00;
+  --keepers-orange-soft: #e67e22;
+  --keepers-sand: #c4a574;
+  --keepers-ivory: #f5f5f5;
+  --keepers-cream: #1e1e1e;
+  --keepers-greige: #bdbdbd;
+  --keepers-stone: #8a8a8a;
+  --keepers-white: #1e1e1e;
+  --keepers-ink: #f5f5f5;
+  --keepers-muted: #bdbdbd;
+  --keepers-line: rgba(255, 255, 255, 0.12);
+  --keepers-line-strong: rgba(255, 255, 255, 0.22);
+  --keepers-danger: #c45b4c;
+  --keepers-success: #5a8f6a;
+  --keepers-warn: #d4a017;
+  --keepers-overlay: rgba(18, 18, 18, 0.72);
+  --keepers-elevated: #252525;
+  --keepers-focus: rgba(255, 107, 0, 0.55);
+  --keepers-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
 
-  --background: var(--keepers-ivory);
-  --foreground: var(--keepers-black);
-  --surface: var(--keepers-white);
-  --surface-muted: var(--keepers-cream);
-  --sidebar: var(--keepers-black);
+  --background: var(--keepers-black);
+  --foreground: var(--keepers-ivory);
+  --surface: var(--keepers-charcoal);
+  --surface-muted: var(--keepers-elevated);
+  --sidebar: #0a0a0a;
   --sidebar-fg: var(--keepers-ivory);
   --sidebar-muted: var(--keepers-stone);
 }
@@ -32,6 +37,8 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-keepers-black: var(--keepers-black);
+  --color-keepers-charcoal: var(--keepers-charcoal);
+  --color-keepers-orange: var(--keepers-orange);
   --color-keepers-ivory: var(--keepers-ivory);
   --color-keepers-cream: var(--keepers-cream);
   --color-keepers-greige: var(--keepers-greige);
@@ -52,6 +59,7 @@
 
 html {
   min-height: 100%;
+  color-scheme: dark;
 }
 
 body {
@@ -82,8 +90,8 @@ a {
 }
 
 ::selection {
-  background: var(--keepers-greige);
-  color: var(--keepers-black);
+  background: rgba(255, 107, 0, 0.35);
+  color: var(--keepers-ivory);
 }
 
 :focus-visible {
@@ -121,11 +129,11 @@ a {
 }
 
 .admin-table tbody tr:hover td {
-  background: rgba(229, 225, 218, 0.45);
+  background: rgba(255, 255, 255, 0.04);
 }
 
 .admin-table tbody tr.is-selected td {
-  background: rgba(210, 206, 198, 0.45);
+  background: rgba(255, 107, 0, 0.12);
 }
 
 .admin-table tbody tr.is-clickable {
@@ -141,9 +149,9 @@ a {
 .admin-select,
 .admin-textarea {
   width: 100%;
-  background: var(--keepers-white);
+  background: var(--keepers-elevated);
   border: 1px solid var(--keepers-line-strong);
-  color: var(--keepers-black);
+  color: var(--keepers-ivory);
   padding: 0.65rem 0.8rem;
   font: inherit;
   font-size: 0.9rem;
@@ -154,7 +162,7 @@ a {
 .admin-input:focus,
 .admin-select:focus,
 .admin-textarea:focus {
-  border-color: var(--keepers-black);
+  border-color: var(--keepers-orange);
 }
 
 .admin-textarea {
@@ -189,22 +197,22 @@ a {
 }
 
 .btn-primary {
-  background: var(--keepers-black);
-  color: var(--keepers-ivory);
+  background: var(--keepers-orange);
+  color: #ffffff;
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: #222220;
+  background: var(--keepers-orange-soft);
 }
 
 .btn-secondary {
   background: transparent;
-  color: var(--keepers-black);
+  color: var(--keepers-ivory);
   border-color: var(--keepers-line-strong);
 }
 
 .btn-secondary:hover:not(:disabled) {
-  background: var(--keepers-cream);
+  background: rgba(255, 255, 255, 0.06);
 }
 
 .btn-danger {
@@ -225,7 +233,7 @@ a {
 }
 
 .btn-ghost:hover:not(:disabled) {
-  color: var(--keepers-black);
+  color: var(--keepers-orange);
 }
 
 .badge {
@@ -334,7 +342,7 @@ a {
   text-align: center;
   color: var(--keepers-muted);
   border: 1px dashed var(--keepers-line-strong);
-  background: rgba(255, 255, 255, 0.5);
+  background: rgba(255, 255, 255, 0.03);
 }
 
 .login-canvas {
@@ -720,9 +728,9 @@ a {
 .skeleton {
   background: linear-gradient(
     90deg,
-    var(--keepers-cream) 0%,
-    var(--keepers-greige) 50%,
-    var(--keepers-cream) 100%
+    var(--keepers-charcoal) 0%,
+    rgba(255, 255, 255, 0.1) 50%,
+    var(--keepers-charcoal) 100%
   );
   background-size: 200% 100%;
   animation: shimmer 1.2s ease-in-out infinite;
@@ -746,7 +754,7 @@ a {
   content: "";
   position: absolute;
   inset: 0;
-  background: rgba(243, 240, 234, 0.35);
+  background: rgba(18, 18, 18, 0.45);
   pointer-events: none;
 }
 
