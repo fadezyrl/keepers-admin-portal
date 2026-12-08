@@ -144,6 +144,16 @@ async function loadCategoriesByTripIds(tripIds) {
   return map;
 }
 
+function resolveCategoryFilterName(raw) {
+  const trimmed = typeof raw === 'string' ? raw.trim() : '';
+  if (!trimmed) return null;
+  const byCode = TRIP_CATEGORY_CATALOG.find((c) => c.code === trimmed);
+  if (byCode) return byCode.name;
+  const normalized = normalizeTripCategoryName(trimmed);
+  if (normalized && TRIP_CATEGORIES.includes(normalized)) return normalized;
+  return null;
+}
+
 function parseCategoryFilter({ category, categories }) {
   const raw = [];
   if (Array.isArray(categories)) raw.push(...categories);
@@ -160,15 +170,15 @@ function parseCategoryFilter({ category, categories }) {
   const unique = [];
   const seen = new Set();
   for (const item of raw) {
-    const name = normalizeTripCategoryName(item);
-    if (!name || seen.has(name)) continue;
-    if (!TRIP_CATEGORIES.includes(name)) {
+    const name = resolveCategoryFilterName(item);
+    if (!name) {
       throw new AppError(
         400,
         'VALIDATION_ERROR',
         `Invalid drive category. Allowed: ${TRIP_CATEGORIES.join(', ')}`,
       );
     }
+    if (seen.has(name)) continue;
     seen.add(name);
     unique.push(name);
   }
@@ -567,13 +577,18 @@ async function listTrips({
   const categoryFilter = parseCategoryFilter({ category, categories });
   if (categoryFilter.length) {
     params.push(categoryFilter);
-    where.push(`EXISTS (
-      SELECT 1
-      FROM trip_category_assignments tca
-      JOIN trip_categories tc ON tc.id = tca.category_id
-      WHERE tca.trip_id = t.id
-        AND tc.is_active = TRUE
-        AND tc.name = ANY($${params.length}::text[])
+    // Match join-table assignments OR legacy denormalized trips.category
+    // so admin-created drives still appear when assignment rows are missing.
+    where.push(`(
+      EXISTS (
+        SELECT 1
+        FROM trip_category_assignments tca
+        JOIN trip_categories tc ON tc.id = tca.category_id
+        WHERE tca.trip_id = t.id
+          AND tc.is_active = TRUE
+          AND tc.name = ANY($${params.length}::text[])
+      )
+      OR t.category = ANY($${params.length}::text[])
     )`);
   }
 
