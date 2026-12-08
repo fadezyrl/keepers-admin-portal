@@ -52,7 +52,7 @@ type AcademyOverview = {
   };
 };
 
-type AcademyProgressRow = {
+type AcademyProgressApiRow = {
   userId: string;
   firstName: string;
   lastName: string;
@@ -67,6 +67,8 @@ type AcademyProgressRow = {
   resumeLessonNumber?: number | null;
   lastAccessedAt?: string | null;
 };
+
+type AcademyProgressRow = AcademyProgressApiRow & { id: string };
 
 type ManualPack = {
   manual: AcademyManual;
@@ -97,7 +99,7 @@ export default function AcademyPage() {
   const progressQuery = useAdminQuery(
     queryKeys.academy.progress(),
     (signal) =>
-      api.get<{ items: AcademyProgressRow[] }>("/academy/admin/progress", {
+      api.get<{ items: AcademyProgressApiRow[] }>("/academy/admin/progress", {
         signal,
       }),
     { staleTime: stale.list },
@@ -111,7 +113,14 @@ export default function AcademyPage() {
 
   const manuals = overviewQuery.data?.manuals || [];
   const stats = overviewQuery.data?.stats;
-  const progressRows = progressQuery.data?.items || [];
+  const progressRows = useMemo(
+    () =>
+      (progressQuery.data?.items || []).map((row) => ({
+        ...row,
+        id: `${row.userId}-${row.manualSlug}`,
+      })),
+    [progressQuery.data?.items],
+  );
 
   const primaryManual = manuals[0] || null;
 
@@ -279,7 +288,7 @@ export default function AcademyPage() {
     <div className="space-y-8">
       <PageHeader
         title="Adventure Academy"
-        description="Keepers Adventure Academy — Off-Road Essentials Vol. 01. Publish learning content and monitor member progress."
+        subtitle="Keepers Adventure Academy — Off-Road Essentials Vol. 01. Publish learning content and monitor member progress."
       />
 
       <div className="grid gap-4 sm:grid-cols-3">
@@ -332,7 +341,6 @@ export default function AcademyPage() {
         <DataTable
           columns={manualColumns}
           rows={manuals}
-          rowKey={(m) => m.id}
           loading={overviewQuery.loading}
           error={overviewQuery.error}
           refreshing={overviewQuery.refreshing}
@@ -348,7 +356,6 @@ export default function AcademyPage() {
         <DataTable
           columns={progressColumns}
           rows={progressRows}
-          rowKey={(row) => `${row.userId}-${row.manualSlug}`}
           loading={progressQuery.loading}
           error={progressQuery.error}
           refreshing={progressQuery.refreshing}
