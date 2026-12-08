@@ -13,6 +13,7 @@ import { FilterBar, SearchInput } from "@/components/ui/FilterBar";
 import { RowActions } from "@/components/ui/RowActions";
 import { MemberDrawer } from "@/components/admin/MemberDrawer";
 import { SpecializationBadges } from "@/components/members/SpecializationBadges";
+import { roleDisplayName } from "@/lib/roleDisplay";
 
 type MarshallRow = Member & { roleLabels: string[] };
 
@@ -95,7 +96,8 @@ export default function MarshallsPage() {
     {
       key: "roles",
       header: "Club role",
-      cell: (m) => m.roleLabels.join(", "),
+      cell: (m) =>
+        m.roleLabels.map((code) => roleDisplayName(code)).join(", "),
     },
     {
       key: "specializations",

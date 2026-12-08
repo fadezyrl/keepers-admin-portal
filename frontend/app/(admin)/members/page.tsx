@@ -12,6 +12,7 @@ import { useSelection } from "@/lib/useSelection";
 import { useToast } from "@/lib/toast";
 import type { Member, Paginated } from "@/lib/types";
 import { formatDate } from "@/lib/format";
+import { roleDisplayName } from "@/lib/roleDisplay";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { DataTable, type DataColumn } from "@/components/ui/DataTable";
@@ -162,7 +163,7 @@ function MembersInner() {
       key: "roles",
       header: "Roles",
       cell: (m) =>
-        (m.roles || []).map((r) => r.code).join(", ") || (
+        (m.roles || []).map((r) => roleDisplayName(r.code)).join(", ") || (
           <span className="text-[var(--keepers-muted)]">—</span>
         ),
     },

@@ -8,7 +8,8 @@ import { useAdminQuery } from "@/lib/useAdminQuery";
 import { queryKeys, stale } from "@/lib/queryKeys";
 import { afterMemberMutation } from "@/lib/invalidate";
 import { formatDate, formatDateTime } from "@/lib/format";
-import type { Member, MemberDetail } from "@/lib/types";
+import type { Member, MemberDetail, MarshallSpecialization } from "@/lib/types";
+import { roleDisplayName } from "@/lib/roleDisplay";
 import { useToast } from "@/lib/toast";
 import { Drawer } from "@/components/ui/Drawer";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -17,17 +18,12 @@ import { FormField } from "@/components/ui/FormField";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { PermanentDeleteMemberDialog } from "@/components/admin/PermanentDeleteMemberDialog";
 import { SpecializationBadges } from "@/components/members/SpecializationBadges";
-import type { MarshallSpecialization } from "@/lib/types";
 
 const QUICK_ROLES = [
   { code: "member", label: "Member" },
   { code: "pre_marshall", label: "Pre-Ranger" },
   { code: "marshall", label: "Ranger" },
 ] as const;
-
-function roleLabel(code: string) {
-  return QUICK_ROLES.find((r) => r.code === code)?.label || code;
-}
 
 export function MemberDrawer({
   memberId,
@@ -165,7 +161,7 @@ export function MemberDrawer({
       setData(next);
       emitUpdated(next);
       await afterMemberMutation(queryClient);
-      toast.success(`Assigned ${roleLabel(code)}`);
+      toast.success(`Assigned ${roleDisplayName(code)}`);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Failed to assign role");
     } finally {
@@ -181,7 +177,7 @@ export function MemberDrawer({
       setData(next);
       emitUpdated(next);
       await afterMemberMutation(queryClient);
-      toast.success(`Removed ${roleLabel(code)}`);
+      toast.success(`Removed ${roleDisplayName(code)}`);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Failed to remove role");
     } finally {
@@ -287,7 +283,7 @@ export function MemberDrawer({
                 ) : (
                   data.roles!.map((r) => (
                     <span key={r.code} className="badge">
-                      {r.name || r.code}
+                      {roleDisplayName(r.code)}
                       {!isDeleted && !["admin", "super_admin"].includes(r.code) ? (
                         <button
                           type="button"

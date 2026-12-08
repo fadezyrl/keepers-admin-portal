@@ -10,6 +10,7 @@ import { queryKeys, stale } from "@/lib/queryKeys";
 import { afterMemberMutation } from "@/lib/invalidate";
 import type { MemberDetail } from "@/lib/types";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { roleDisplayName } from "@/lib/roleDisplay";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Alert } from "@/components/ui/Alert";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/ui/StateBlock";
@@ -293,7 +294,7 @@ function MemberDetailInner() {
                     key={r.code}
                     className="flex items-center justify-between gap-3 border-b border-[var(--keepers-line)] py-2 text-sm"
                   >
-                    <span>{r.name || r.code}</span>
+                    <span>{roleDisplayName(r.code)}</span>
                     <button
                       type="button"
                       className="btn btn-ghost"

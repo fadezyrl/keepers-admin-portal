@@ -15,6 +15,7 @@ import type {
   UpgradeRequest,
 } from "@/lib/types";
 import { displayName, formatDate, formatDateTime } from "@/lib/format";
+import { roleDisplayName } from "@/lib/roleDisplay";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Drawer } from "@/components/ui/Drawer";
 import { DrawerSkeleton } from "@/components/ui/Skeleton";
@@ -847,11 +848,14 @@ export default function ProgressionPage() {
                 </strong>
               </p>
               <p className="m-0 text-sm text-[var(--keepers-muted)]">
-                Current club role: {activeRolePromo.current_role_code}
+                Current club role:{" "}
+                {roleDisplayName(activeRolePromo.current_role_code)}
               </p>
               <p className="m-0 text-sm">
                 Requested club role:{" "}
-                <strong>{activeRolePromo.requested_role_code}</strong>
+                <strong>
+                  {roleDisplayName(activeRolePromo.requested_role_code)}
+                </strong>
               </p>
               <p className="m-0 text-sm text-[var(--keepers-muted)]">
                 This does not change driving level. Admin / Super Admin roles are never
