@@ -899,11 +899,34 @@ async function listInbox(actor, { limit = 50 } = {}) {
   }
   const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 100);
 
+  // Trips and listings are LEFT JOINed so listing conversations (trip_id NULL) appear.
+  // Deleted trips / deleted listings are still hidden by the WHERE below.
+  const inboxJoins = `
+      LEFT JOIN trips t ON t.id = c.trip_id AND t.deleted_at IS NULL
+      LEFT JOIN marketplace_listings ml
+        ON ml.id = c.listing_id AND ml.deleted_at IS NULL
+      LEFT JOIN member_profiles peer
+        ON c.type = 'listing'
+       AND peer.id = CASE WHEN ml.seller_id = $1 THEN c.private_member_id ELSE ml.seller_id END`;
+  const inboxVisible = `(
+        (c.type <> 'listing' AND t.id IS NOT NULL)
+        OR (c.type = 'listing' AND ml.id IS NOT NULL)
+      )`;
+  const inboxListingCols = `
+             ml.title AS listing_title,
+             ml.seller_id AS listing_seller_id,
+             COALESCE(ml.images_json->0->>'url', ml.images_json->>0) AS listing_cover,
+             peer.first_name AS peer_first_name,
+             peer.last_name AS peer_last_name,
+             peer.avatar_url AS peer_avatar_url,`;
+
   let sql;
   let params;
   if (isModerator(actor)) {
+    // Moderators see trip chats broadly, but private marketplace chats only when a participant.
     sql = `
       SELECT c.*, t.title AS trip_title, t.trip_date, t.cover_image_url,
+             ${inboxListingCols}
              (
                SELECT COUNT(*)::int FROM message_receipts mr
                JOIN messages m ON m.id = mr.message_id
@@ -923,13 +946,22 @@ async function listInbox(actor, { limit = 50 } = {}) {
                ORDER BY m.created_at DESC LIMIT 1
              ) AS last_type
       FROM conversations c
-      JOIN trips t ON t.id = c.trip_id AND t.deleted_at IS NULL
+      ${inboxJoins}
+      WHERE ${inboxVisible}
+        AND (
+          c.type <> 'listing'
+          OR EXISTS (
+            SELECT 1 FROM conversation_participants cpm
+            WHERE cpm.conversation_id = c.id AND cpm.user_id = $1 AND cpm.is_active = TRUE
+          )
+        )
       ORDER BY c.last_message_at DESC NULLS LAST
       LIMIT $2`;
     params = [actor.id, safeLimit];
   } else {
     sql = `
       SELECT c.*, t.title AS trip_title, t.trip_date, t.cover_image_url,
+             ${inboxListingCols}
              (
                SELECT COUNT(*)::int FROM message_receipts mr
                JOIN messages m ON m.id = mr.message_id
@@ -951,7 +983,8 @@ async function listInbox(actor, { limit = 50 } = {}) {
       FROM conversations c
       JOIN conversation_participants cp
         ON cp.conversation_id = c.id AND cp.user_id = $1 AND cp.is_active = TRUE
-      JOIN trips t ON t.id = c.trip_id AND t.deleted_at IS NULL
+      ${inboxJoins}
+      WHERE ${inboxVisible}
       ORDER BY c.last_message_at DESC NULLS LAST
       LIMIT $2`;
     params = [actor.id, safeLimit];
@@ -959,14 +992,25 @@ async function listInbox(actor, { limit = 50 } = {}) {
 
   const res = await query(sql, params);
   return {
-    items: res.rows.map((r) => ({
+    items: res.rows.map((r) => {
+      const isListing = r.type === 'listing';
+      return {
       id: r.id,
       type: r.type,
-      tripId: r.trip_id,
+      tripId: r.trip_id || null,
+      listingId: r.listing_id || null,
       privateMemberId: r.private_member_id,
-      tripTitle: r.trip_title,
-      tripDate: r.trip_date,
-      coverImage: r.cover_image_url,
+      tripTitle: isListing ? `Marketplace · ${r.listing_title}` : r.trip_title,
+      listingTitle: isListing ? r.listing_title : null,
+      listingSellerId: isListing ? r.listing_seller_id : null,
+      counterpart: isListing
+        ? {
+            name: `${r.peer_first_name || ''} ${r.peer_last_name || ''}`.trim() || null,
+            avatar: r.peer_avatar_url || null,
+          }
+        : null,
+      tripDate: isListing ? null : r.trip_date,
+      coverImage: isListing ? r.listing_cover || null : r.cover_image_url,
       isReadonly: r.is_readonly,
       isArchived: r.is_archived,
       lastMessageAt: r.last_message_at,
@@ -977,13 +1021,29 @@ async function listInbox(actor, { limit = 50 } = {}) {
             ? `[${r.last_type}]`
             : null,
       unreadCount: r.unread_count || 0,
-    })),
+      };
+    }),
   };
+}
+
+async function getListingChatContext(listingId, client = null) {
+  const q = client ? client.query.bind(client) : query;
+  const res = await q(
+    `SELECT id, seller_id, title, status, price_cents, currency, images_json, deleted_at
+     FROM marketplace_listings WHERE id = $1`,
+    [listingId],
+  );
+  return res.rows[0] || null;
 }
 
 async function getConversation(conversationId, actor) {
   const { conversation } = await assertCanAccessConversation(conversationId, actor);
-  const trip = await getTripChatContext(conversation.trip_id);
+  const trip = conversation.trip_id
+    ? await getTripChatContext(conversation.trip_id)
+    : null;
+  const listingRow = conversation.listing_id
+    ? await getListingChatContext(conversation.listing_id)
+    : null;
   const participants = await query(
     `SELECT cp.user_id, cp.role_in_chat, cp.is_active,
             mp.first_name, mp.last_name, mp.avatar_url,
@@ -1021,11 +1081,24 @@ async function getConversation(conversationId, actor) {
   return {
     id: conversation.id,
     type: conversation.type,
-    tripId: conversation.trip_id,
+    tripId: conversation.trip_id || null,
+    listingId: conversation.listing_id || null,
     privateMemberId: conversation.private_member_id,
     isReadonly: conversation.is_readonly,
     isArchived: conversation.is_archived,
     unreadCount: unread.rows[0]?.n || 0,
+    listing:
+      conversation.type === 'listing' && listingRow
+        ? {
+            id: listingRow.id,
+            title: listingRow.title,
+            images: listingRow.images_json || [],
+            sellerId: listingRow.seller_id,
+            priceCents: listingRow.price_cents,
+            currency: listingRow.currency,
+            status: listingRow.status,
+          }
+        : null,
     trip: trip
       ? {
           id: trip.id,
@@ -1105,6 +1178,111 @@ async function openPrivateAsMarshall(tripId, memberId, actor) {
   return getConversation(conversation.id, actor);
 }
 
+async function eitherDirectionBlocked(userA, userB) {
+  const res = await query(
+    `SELECT 1 FROM chat_user_blocks
+     WHERE (blocker_id = $1 AND blocked_user_id = $2)
+        OR (blocker_id = $2 AND blocked_user_id = $1)
+     LIMIT 1`,
+    [userA, userB],
+  );
+  return Boolean(res.rows[0]);
+}
+
+/**
+ * Open (find-or-create) the buyer<->seller conversation for a marketplace listing.
+ * Conversation: type='listing', listing_id set, trip_id NULL, private_member_id = buyer.
+ */
+async function openListingConversation(listingId, actor) {
+  if (!actor?.id) throw new AppError(401, 'UNAUTHORIZED', 'Authentication required');
+  if (
+    !hasPermission(actor, 'chat.read') ||
+    !hasPermission(actor, 'chat.send') ||
+    !hasPermission(actor, 'marketplace.read')
+  ) {
+    throw new AppError(403, 'FORBIDDEN', 'Chat or marketplace access not granted');
+  }
+
+  const listing = await getListingChatContext(listingId);
+  if (!listing || listing.deleted_at) {
+    throw new AppError(404, 'NOT_FOUND', 'Listing not found');
+  }
+  if (listing.seller_id === actor.id) {
+    throw new AppError(
+      400,
+      'CANNOT_CHAT_WITH_SELF',
+      'You cannot start a chat about your own listing',
+    );
+  }
+
+  const buyerId = actor.id;
+  const existing = await query(
+    `SELECT * FROM conversations
+     WHERE type = 'listing' AND listing_id = $1 AND private_member_id = $2`,
+    [listingId, buyerId],
+  );
+
+  // Buyers can only start new chats on published listings; an existing thread on a
+  // sold listing stays reachable.
+  if (listing.status !== 'published' && !(existing.rows[0] && listing.status === 'sold')) {
+    throw new AppError(404, 'NOT_FOUND', 'Listing not available');
+  }
+
+  if (await eitherDirectionBlocked(buyerId, listing.seller_id)) {
+    throw new AppError(
+      403,
+      'BLOCKED',
+      'You cannot message this seller',
+    );
+  }
+
+  const seller = await query(
+    `SELECT id FROM member_profiles
+     WHERE id = $1 AND status = 'approved' AND deleted_at IS NULL`,
+    [listing.seller_id],
+  );
+  if (!seller.rows[0]) {
+    throw new AppError(409, 'SELLER_UNAVAILABLE', 'Seller is not available');
+  }
+
+  let conversation = existing.rows[0] || null;
+  if (!conversation) {
+    const inserted = await query(
+      `INSERT INTO conversations (trip_id, listing_id, type, private_member_id, title)
+       VALUES (NULL, $1, 'listing', $2, $3)
+       ON CONFLICT DO NOTHING
+       RETURNING *`,
+      [listingId, buyerId, listing.title],
+    );
+    if (inserted.rows[0]) {
+      conversation = inserted.rows[0];
+      // One-time context message (system, no sender, no receipts => no unread badge).
+      const sys = await query(
+        `INSERT INTO messages (conversation_id, sender_id, message_type, content)
+         VALUES ($1, NULL, 'system', $2)
+         RETURNING created_at`,
+        [conversation.id, `Inquiry about: ${listing.title}`],
+      );
+      await query(
+        `UPDATE conversations SET last_message_at = $2, updated_at = NOW() WHERE id = $1`,
+        [conversation.id, sys.rows[0].created_at],
+      );
+    } else {
+      const again = await query(
+        `SELECT * FROM conversations
+         WHERE type = 'listing' AND listing_id = $1 AND private_member_id = $2`,
+        [listingId, buyerId],
+      );
+      conversation = again.rows[0];
+    }
+  }
+
+  await upsertParticipant(conversation.id, listing.seller_id, 'organizer', { active: true });
+  await upsertParticipant(conversation.id, buyerId, 'member', { active: true });
+
+  return getConversation(conversation.id, actor);
+}
+
 async function softDeleteMessage(messageId, actor, reason) {
   const msg = await query(`SELECT * FROM messages WHERE id = $1`, [messageId]);
   if (!msg.rows[0]) throw new AppError(404, 'NOT_FOUND', 'Message not found');
@@ -1172,6 +1350,7 @@ module.exports = {
   openGroupForTrip,
   openPrivateForTrip,
   openPrivateAsMarshall,
+  openListingConversation,
   softDeleteMessage,
   listActiveRecipientIds,
   TEXT_MAX,

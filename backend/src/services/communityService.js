@@ -109,6 +109,39 @@ async function listFeed(actor, { cursor, limit = 20 } = {}) {
   };
 }
 
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** Member may only link a post to a trip they registered for or attended. */
+async function assertActorLinkedToTrip(actorId, tripId, client = null) {
+  if (!tripId) return null;
+  if (!UUID_RE.test(String(tripId))) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Invalid trip id');
+  }
+  const runner = client ? (sql, params) => client.query(sql, params) : query;
+  const res = await runner(
+    `SELECT t.id
+     FROM trips t
+     LEFT JOIN trip_registrations reg
+       ON reg.trip_id = t.id AND reg.user_id = $1
+     LEFT JOIN trip_attendance att
+       ON att.trip_id = t.id AND att.user_id = $1
+     WHERE t.id = $2
+       AND t.deleted_at IS NULL
+       AND (reg.id IS NOT NULL OR att.id IS NOT NULL)
+     LIMIT 1`,
+    [actorId, tripId],
+  );
+  if (!res.rows[0]) {
+    throw new AppError(
+      403,
+      'FORBIDDEN',
+      'You can only link posts to your own trips',
+    );
+  }
+  return res.rows[0];
+}
+
 async function createPost(actor, body = {}, req) {
   assertPermission(actor, 'community.post');
   const text = String(body.body || '').trim();
@@ -119,6 +152,16 @@ async function createPost(actor, body = {}, req) {
   const postType = body.postType || 'story';
   const status = body.status === 'draft' ? 'draft' : 'published';
   const media = Array.isArray(body.media) ? body.media.slice(0, 12) : [];
+  const tripId = body.tripId || null;
+  const vehicleId = body.vehicleId || null;
+
+  if (tripId) {
+    await assertActorLinkedToTrip(actor.id, tripId);
+  }
+  if (vehicleId) {
+    const vehicleService = require('./vehicleService');
+    await vehicleService.assertOwnedVehicle(actor.id, vehicleId);
+  }
 
   const post = await withTransaction(async (client) => {
     const res = await client.query(
@@ -132,9 +175,9 @@ async function createPost(actor, body = {}, req) {
         postType,
         text,
         body.category || null,
-        body.tripId || null,
+        tripId,
         body.adventureRouteId || null,
-        body.vehicleId || null,
+        vehicleId,
         status,
         status === 'published' ? new Date() : null,
       ],
@@ -691,4 +734,5 @@ module.exports = {
   listReports,
   reviewReport,
   mapPost,
+  assertActorLinkedToTrip,
 };

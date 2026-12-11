@@ -155,6 +155,14 @@ export type MemberDetail = Member & {
     destination: string;
   }>;
   approvedAt?: string | null;
+  /** Admin-only: welcome email outbox status (provider-accepted ≠ inbox delivery). */
+  welcomeEmail?: {
+    status: "pending" | "sent" | "failed" | string;
+    attemptCount?: number;
+    sentAt?: string | null;
+    lastAttemptAt?: string | null;
+    lastError?: string | null;
+  } | null;
 };
 
 export type Paginated<T> = {

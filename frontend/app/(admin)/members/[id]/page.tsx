@@ -57,6 +57,28 @@ function MemberDetailInner() {
     }
   }
 
+  async function retryWelcomeEmail() {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const res = await api.post<{ reason?: string }>(
+        `/members/${id}/welcome-email/retry`,
+      );
+      setMessage(
+        res.reason === "already_sent"
+          ? "Welcome email already sent"
+          : "Welcome email retry processed",
+      );
+      await afterMemberMutation(queryClient);
+    } catch (err) {
+      setMessage(
+        err instanceof ApiError ? err.message : "Failed to retry welcome email",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function assignRole(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -181,6 +203,35 @@ function MemberDetailInner() {
                 Approved
               </dt>
               <dd className="mt-1 m-0">{formatDateTime(data.approvedAt)}</dd>
+            </div>
+            <div>
+              <dt className="text-[0.68rem] tracking-[0.14em] uppercase text-[var(--keepers-muted)]">
+                Welcome email
+              </dt>
+              <dd className="mt-1 m-0">
+                {data.welcomeEmail?.status ? (
+                  <div className="flex flex-col gap-2">
+                    <StatusBadge status={data.welcomeEmail.status} />
+                    {data.welcomeEmail.status === "failed" && data.welcomeEmail.lastError ? (
+                      <span className="text-xs text-[var(--keepers-muted)]">
+                        {data.welcomeEmail.lastError}
+                      </span>
+                    ) : null}
+                    {data.welcomeEmail.status === "failed" ? (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm self-start"
+                        disabled={busy}
+                        onClick={() => void retryWelcomeEmail()}
+                      >
+                        Retry welcome email
+                      </button>
+                    ) : null}
+                  </div>
+                ) : (
+                  "—"
+                )}
+              </dd>
             </div>
             <div>
               <dt className="text-[0.68rem] tracking-[0.14em] uppercase text-[var(--keepers-muted)]">

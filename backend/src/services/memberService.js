@@ -415,6 +415,13 @@ async function getMemberById(id, viewer) {
     createdAt: mp.created_at,
     approvedAt: mp.approved_at,
     deletedAt: mp.deleted_at || null,
+    ...(hasPermission(viewer, 'members.manage')
+      ? {
+          welcomeEmail: await require('./emailService')
+            .getWelcomeEmailDelivery(id)
+            .catch(() => null),
+        }
+      : {}),
   };
 }
 
@@ -711,6 +718,21 @@ async function setMemberStatus(memberId, { status, reason }, actor, req) {
     data: { status, screen: 'keepers://settings' },
     idempotencyKey: `member.status:${memberId}:${status}:${existing.rows[0].status}`,
   });
+
+  // Premium welcome email: only on first approval (pending/rejected → approved).
+  // Failures never undo approval; idempotent outbox prevents duplicates on retry.
+  try {
+    const emailService = require('./emailService');
+    if (emailService.shouldSendWelcomeOnApproval(existing.rows[0].status, status)) {
+      await emailService.enqueueWelcomeEmailOnApproval(memberId);
+    }
+  } catch (err) {
+    // eslint-disable-next-line no-console
+    console.error(
+      '[email] welcome trigger error (approval unaffected):',
+      err?.message || err,
+    );
+  }
 
   cachePresets.member(`member.status.${status}`);
   return getMemberById(memberId, actor);

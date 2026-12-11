@@ -21,6 +21,9 @@ const CLASS_MAP: Record<string, string> = {
   reviewing: "badge-waitlist",
   resolved: "badge-approved",
   dismissed: "badge-draft",
+  sent: "badge-approved",
+  failed: "badge-rejected",
+  sending: "badge-pending",
 };
 
 export function StatusBadge({ status }: { status?: string | null }) {

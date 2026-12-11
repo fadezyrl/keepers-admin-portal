@@ -129,11 +129,10 @@ export function MemberDrawer({
     if (!memberId || !data) return;
     setBusy(true);
     try {
-      await api.post(`/members/${memberId}/status`, {
+      const next = await api.post<MemberDetail>(`/members/${memberId}/status`, {
         status,
         reason: reason || undefined,
       });
-      const next = { ...data, status };
       setData(next);
       setReason("");
       emitUpdated(next);
@@ -150,6 +149,36 @@ export function MemberDrawer({
     } finally {
       setBusy(false);
       setConfirmDeactivate(false);
+    }
+  }
+
+  async function retryWelcomeEmail() {
+    if (!memberId || !data) return;
+    setBusy(true);
+    try {
+      const res = await api.post<{
+        welcomeEmail?: MemberDetail["welcomeEmail"];
+        retried?: boolean;
+        reason?: string;
+      }>(`/members/${memberId}/welcome-email/retry`);
+      const next = {
+        ...data,
+        welcomeEmail: res.welcomeEmail ?? data.welcomeEmail,
+      };
+      setData(next);
+      emitUpdated(next);
+      await afterMemberMutation(queryClient);
+      toast.success(
+        res.reason === "already_sent"
+          ? "Welcome email already sent"
+          : "Welcome email retry processed",
+      );
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError ? err.message : "Failed to retry welcome email",
+      );
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -263,6 +292,33 @@ export function MemberDrawer({
               <div>
                 <dt>Approved</dt>
                 <dd>{formatDateTime(data.approvedAt)}</dd>
+              </div>
+              <div>
+                <dt>Welcome email</dt>
+                <dd>
+                  {data.welcomeEmail?.status ? (
+                    <span className="inline-flex flex-col gap-1">
+                      <StatusBadge status={data.welcomeEmail.status} />
+                      {data.welcomeEmail.status === "failed" && data.welcomeEmail.lastError ? (
+                        <span className="text-xs text-[var(--keepers-muted)]">
+                          {data.welcomeEmail.lastError}
+                        </span>
+                      ) : null}
+                      {data.welcomeEmail.status === "failed" && !isDeleted ? (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm self-start"
+                          disabled={busy}
+                          onClick={() => void retryWelcomeEmail()}
+                        >
+                          Retry welcome email
+                        </button>
+                      ) : null}
+                    </span>
+                  ) : (
+                    "—"
+                  )}
+                </dd>
               </div>
               <div>
                 <dt>Vehicle</dt>

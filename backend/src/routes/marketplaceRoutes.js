@@ -38,11 +38,62 @@ router.get(
   }),
 );
 
+// NOTE: static paths (/favorites, /listings/favorites, /listings/mine) must stay
+// registered BEFORE '/listings/:id'.
+const favouritesHandler = asyncHandler(async (req, res) => {
+  const data = await marketplaceService.listFavourites(req.user, req.query);
+  return ok(res, data);
+});
+
+router.get('/favorites', requirePermission('marketplace.read'), favouritesHandler);
+router.get('/listings/favorites', requirePermission('marketplace.read'), favouritesHandler);
+
 router.get(
   '/listings/:id',
   requirePermission('marketplace.read'),
   asyncHandler(async (req, res) => {
     const data = await marketplaceService.getListing(req.user, req.params.id);
+    return ok(res, data);
+  }),
+);
+
+router.get(
+  '/listings/:id/similar',
+  requirePermission('marketplace.read'),
+  asyncHandler(async (req, res) => {
+    const data = await marketplaceService.listSimilarListings(req.user, req.params.id, {
+      limit: req.query.limit,
+    });
+    return ok(res, data);
+  }),
+);
+
+router.get(
+  '/listings/:id/contact',
+  requirePermission('marketplace.read'),
+  asyncHandler(async (req, res) => {
+    const data = await marketplaceService.getListingContact(req.user, req.params.id);
+    return ok(res, data);
+  }),
+);
+
+// Toggle by default; send { "favorited": true|false } to set explicitly.
+router.post(
+  '/listings/:id/favorite',
+  requirePermission('marketplace.read'),
+  asyncHandler(async (req, res) => {
+    const body = req.body || {};
+    const desired = typeof body.favorited === 'boolean' ? body.favorited : undefined;
+    const data = await marketplaceService.toggleFavourite(req.user, req.params.id, desired);
+    return ok(res, data);
+  }),
+);
+
+router.delete(
+  '/listings/:id/favorite',
+  requirePermission('marketplace.read'),
+  asyncHandler(async (req, res) => {
+    const data = await marketplaceService.toggleFavourite(req.user, req.params.id, false);
     return ok(res, data);
   }),
 );
@@ -67,6 +118,15 @@ router.patch(
       req,
     );
     return ok(res, data, 'Listing updated');
+  }),
+);
+
+router.delete(
+  '/listings/:id',
+  requirePermission('marketplace.sell'),
+  asyncHandler(async (req, res) => {
+    const data = await marketplaceService.softDeleteMyListing(req.user, req.params.id, req);
+    return ok(res, data, 'Listing deleted');
   }),
 );
 

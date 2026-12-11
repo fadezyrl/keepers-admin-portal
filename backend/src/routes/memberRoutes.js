@@ -172,6 +172,16 @@ router.post(
 );
 
 router.post(
+  '/:id/welcome-email/retry',
+  requirePermission('members.manage'),
+  asyncHandler(async (req, res) => {
+    const emailService = require('../services/emailService');
+    const data = await emailService.retryWelcomeEmail(req.params.id, req.user);
+    return ok(res, data, 'Welcome email retry processed');
+  }),
+);
+
+router.post(
   '/:id/roles',
   requirePermission('roles.assign'),
   asyncHandler(async (req, res) => {

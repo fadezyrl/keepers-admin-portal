@@ -41,6 +41,22 @@ const env = {
   accountDeletionRedirectUrl:
     required('ACCOUNT_DELETION_REDIRECT_URL') ||
     'https://keepers-admin-portal.vercel.app/delete-account/verify',
+
+  /**
+   * Transactional email (welcome on Admin approval).
+   * Provider: none | console | resend. Credentials stay backend-only.
+   * status=sent means the provider accepted the API request — not inbox delivery proof.
+   */
+  emailProvider: (process.env.EMAIL_PROVIDER || 'none').trim().toLowerCase(),
+  resendApiKey: required('RESEND_API_KEY'),
+  emailFrom: required('EMAIL_FROM'),
+  emailReplyTo: required('EMAIL_REPLY_TO'),
+  /** Absolute HTTPS URL to official light logo (for dark email backgrounds). */
+  emailLogoUrl:
+    required('EMAIL_LOGO_URL') ||
+    'https://keepers-admin-portal.vercel.app/brand/logo-complete-light.png',
+  /** Deep link or store URL shown as the Explore CTA when set. */
+  emailAppAccessUrl: required('EMAIL_APP_ACCESS_URL') || 'keepers://home',
 };
 
 function assertRuntimeConfig() {

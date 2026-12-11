@@ -114,6 +114,18 @@ router.post(
 );
 
 router.post(
+  '/listings/:listingId/conversation',
+  requirePermission('chat.read', 'chat.send'),
+  asyncHandler(async (req, res) => {
+    const data = await chatService.openListingConversation(
+      req.params.listingId,
+      req.user,
+    );
+    return ok(res, data);
+  }),
+);
+
+router.post(
   '/conversations/:id/messages',
   requirePermission('chat.send', 'chat.moderate'),
   sendLimiter,
