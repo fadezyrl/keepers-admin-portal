@@ -18,6 +18,22 @@ router.get(
 );
 
 router.get(
+  '/audit-logs',
+  authenticate,
+  requirePermission('audit.read', 'dashboard.read'),
+  asyncHandler(async (req, res) => {
+    const { listAuditLogs } = require('../services/auditService');
+    const data = await listAuditLogs(req.user, {
+      limit: req.query.limit,
+      offset: req.query.offset,
+      action: req.query.action || null,
+      entityType: req.query.entityType || null,
+    });
+    return ok(res, data);
+  }),
+);
+
+router.get(
   '/roles',
   authenticate,
   requirePermission('roles.assign', 'dashboard.read'),

@@ -116,7 +116,8 @@ router.get(
   requireApprovedMember,
   asyncHandler(async (req, res) => {
     const activeOnly = req.query.activeOnly !== 'false';
-    const data = await contentService.listSponsors({ activeOnly });
+    const placement = req.query.placement ? String(req.query.placement) : null;
+    const data = await contentService.listSponsors({ activeOnly, placement });
     return ok(res, data);
   }),
 );
@@ -284,6 +285,21 @@ router.post(
   }),
 );
 
+router.post(
+  '/notifications/send',
+  authenticate,
+  requirePermission('notifications.manage', 'announcements.manage'),
+  asyncHandler(async (req, res) => {
+    const notificationService = require('../services/notificationService');
+    const data = await notificationService.adminSendNotification(
+      req.body || {},
+      req.user,
+      req,
+    );
+    return ok(res, data, 'Notifications queued');
+  }),
+);
+
 router.get(
   '/settings',
   authenticate,
@@ -313,17 +329,9 @@ const ALLOWED_BUCKETS = new Set([
   'documents',
 ]);
 
-const ALLOWED_MIME = new Set([
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'image/heic',
-  'image/svg+xml',
-  'video/mp4',
-  'video/quicktime',
-  'video/webm',
-  'application/pdf',
-]);
+const {
+  validateUploadBuffer,
+} = require('../utils/uploadValidation');
 
 router.post(
   '/media/upload',
@@ -337,10 +345,15 @@ router.post(
         error: { code: 'NO_FILE', message: 'File is required' },
       });
     }
-    if (!ALLOWED_MIME.has(req.file.mimetype)) {
+
+    const validated = await validateUploadBuffer(
+      req.file.buffer,
+      req.file.mimetype,
+    );
+    if (!validated.ok) {
       return res.status(400).json({
         success: false,
-        error: { code: 'INVALID_TYPE', message: 'File type not allowed' },
+        error: { code: validated.code, message: validated.message },
       });
     }
 
@@ -352,10 +365,19 @@ router.post(
       });
     }
 
-    // Members can upload own avatar/vehicle; broader media needs media.manage
+    // Members: avatars/vehicles always. Gallery: community posts or marketplace
+    // listings (path is user-scoped). Broader CMS buckets need media.manage.
     if (!['avatars', 'vehicles'].includes(bucket)) {
       const { hasPermission } = require('../middleware/auth');
-      if (!hasPermission(req.user, 'media.manage') && !hasPermission(req.user, 'trips.create')) {
+      const canMemberGallery =
+        bucket === 'gallery' &&
+        (hasPermission(req.user, 'community.post') ||
+          hasPermission(req.user, 'marketplace.sell'));
+      if (
+        !canMemberGallery &&
+        !hasPermission(req.user, 'media.manage') &&
+        !hasPermission(req.user, 'trips.create')
+      ) {
         return res.status(403).json({
           success: false,
           error: { code: 'FORBIDDEN', message: 'Cannot upload to this bucket' },
@@ -363,13 +385,12 @@ router.post(
       }
     }
 
-    const ext = (req.file.originalname.split('.').pop() || 'bin').toLowerCase();
-    const path = `${req.user.id}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+    const path = `${req.user.id}/${Date.now()}-${Math.random().toString(36).slice(2)}.${validated.ext}`;
     const data = await contentService.uploadFile({
       bucket,
       path,
       buffer: req.file.buffer,
-      contentType: req.file.mimetype,
+      contentType: validated.mime,
     });
     return created(res, data, 'Uploaded');
   }),

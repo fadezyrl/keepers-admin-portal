@@ -7,11 +7,14 @@ const {
   getPresenceMode,
 } = require('../services/presenceStore');
 const chatService = require('../services/chatService');
+const convoyLiveService = require('../services/convoyLiveService');
+const { query } = require('../config/db');
 
 /**
- * Socket.IO chat hub.
+ * Socket.IO chat hub (+ P3 live convoy rooms on the same server).
  * Safeguard: JWT alone is not enough — every join/send/receipt/media path
  * re-checks conversation ACL via chatService.assertCanAccessConversation.
+ * Convoy rooms re-check trip participant / session membership.
  */
 function createChatSocketServer(httpServer, { corsOrigins = [] } = {}) {
   const io = new Server(httpServer, {
@@ -42,6 +45,9 @@ function createChatSocketServer(httpServer, { corsOrigins = [] } = {}) {
     emitToConversation(conversationId, event, payload) {
       io.to(`conversation:${conversationId}`).emit(event, payload);
     },
+    emitToConvoySession(sessionId, event, payload) {
+      io.to(`convoy:${sessionId}`).emit(event, payload);
+    },
     emitToUser(userId, event, payload) {
       io.to(`user:${userId}`).emit(event, payload);
     },
@@ -57,6 +63,38 @@ function createChatSocketServer(httpServer, { corsOrigins = [] } = {}) {
   };
 
   chatService.setChatSocketHub(hub);
+  convoyLiveService.setConvoySocketHub(hub);
+
+  async function assertConvoySocketAccess(user, sessionId) {
+    const sess = await query(
+      `SELECT s.id, s.trip_id, s.status, t.organizer_id
+       FROM convoy_live_sessions s
+       JOIN trips t ON t.id = s.trip_id
+       WHERE s.id = $1`,
+      [sessionId],
+    );
+    const session = sess.rows[0];
+    if (!session || session.status !== 'active') {
+      const err = new Error('Session not active');
+      err.code = 'NOT_FOUND';
+      throw err;
+    }
+    if (session.organizer_id === user.id) return session;
+    if (hasPermission(user, 'trips.manage') || hasPermission(user, 'adventure.convoy.manage')) {
+      return session;
+    }
+    const reg = await query(
+      `SELECT id FROM trip_registrations
+       WHERE trip_id = $1 AND user_id = $2 AND status = 'registered'`,
+      [session.trip_id, user.id],
+    );
+    if (!reg.rows[0]) {
+      const err = new Error('Not authorized for convoy');
+      err.code = 'FORBIDDEN';
+      throw err;
+    }
+    return session;
+  }
 
   io.use(async (socket, next) => {
     try {
@@ -105,6 +143,43 @@ function createChatSocketServer(httpServer, { corsOrigins = [] } = {}) {
 
     // Track joins ourselves — socket.rooms can already be empty in disconnect.
     socket.data.joinedConversations = new Set();
+    socket.data.joinedConvoySessions = new Set();
+
+    socket.on('convoy:join', async (payload, ack) => {
+      try {
+        const sessionId = payload?.sessionId;
+        if (!sessionId) throw new Error('sessionId required');
+        await assertConvoySocketAccess(user, sessionId);
+        socket.join(`convoy:${sessionId}`);
+        socket.data.joinedConvoySessions.add(sessionId);
+        if (typeof ack === 'function') ack({ ok: true });
+      } catch (err) {
+        if (typeof ack === 'function') {
+          ack({
+            ok: false,
+            error: {
+              code: err.code || 'FORBIDDEN',
+              message: err.message || 'Join failed',
+            },
+          });
+        }
+      }
+    });
+
+    socket.on('convoy:leave', async (payload, ack) => {
+      try {
+        const sessionId = payload?.sessionId;
+        if (sessionId) {
+          socket.leave(`convoy:${sessionId}`);
+          socket.data.joinedConvoySessions.delete(sessionId);
+        }
+        if (typeof ack === 'function') ack({ ok: true });
+      } catch (err) {
+        if (typeof ack === 'function') {
+          ack({ ok: false, error: { message: err.message } });
+        }
+      }
+    });
 
     socket.on('chat:join', async (payload, ack) => {
       try {
@@ -238,6 +313,8 @@ function createChatSocketServer(httpServer, { corsOrigins = [] } = {}) {
         await setViewing(conversationId, user.id, socket.deviceId, false);
       }
       joined.clear();
+      const convoyJoined = socket.data.joinedConvoySessions || new Set();
+      convoyJoined.clear();
     });
   });
 

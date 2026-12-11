@@ -106,4 +106,93 @@ describe('academyService media signing', () => {
     assert.equal(verifyMediaSignature(pathParam, exp, sig), true);
     assert.equal(verifyMediaSignature(pathParam, exp, 'deadbeef'), false);
   });
+
+  it('rejects expired signatures', () => {
+    const pathParam = 'pages/page-01.jpg';
+    const exp = String(Math.floor(Date.now() / 1000) - 60);
+    assert.equal(verifyMediaSignature(pathParam, exp, 'anything'), false);
+  });
+
+  it('does not fall back to service-role or hardcoded production secrets', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const source = fs.readFileSync(
+      path.join(__dirname, '../src/services/academyService.js'),
+      'utf8',
+    );
+    assert.doesNotMatch(source, /supabaseServiceRoleKey/);
+    assert.doesNotMatch(source, /keepers-academy-dev-secret/);
+    assert.match(source, /ACADEMY_MEDIA_MISCONFIGURED/);
+    assert.match(source, /academyMediaSigningSecret/);
+  });
+});
+
+describe('academyService signingSecret resolution', () => {
+  const { env } = require('../src/config/env');
+  const { signingSecret } = require('../src/services/academyService');
+  const { AppError } = require('../src/utils/AppError');
+
+  it('prefers ACADEMY_MEDIA_SIGNING_SECRET when configured', () => {
+    const prevDedicated = env.academyMediaSigningSecret;
+    const prevRevalidate = env.revalidateSecret;
+    env.academyMediaSigningSecret = 'dedicated-academy-secret-value';
+    env.revalidateSecret = 'revalidate-fallback-secret';
+    try {
+      assert.equal(signingSecret(), 'dedicated-academy-secret-value');
+    } finally {
+      env.academyMediaSigningSecret = prevDedicated;
+      env.revalidateSecret = prevRevalidate;
+    }
+  });
+
+  it('falls back to REVALIDATE_SECRET when dedicated secret is absent', () => {
+    const prevDedicated = env.academyMediaSigningSecret;
+    const prevRevalidate = env.revalidateSecret;
+    env.academyMediaSigningSecret = null;
+    env.revalidateSecret = 'revalidate-only-secret';
+    try {
+      assert.equal(signingSecret(), 'revalidate-only-secret');
+    } finally {
+      env.academyMediaSigningSecret = prevDedicated;
+      env.revalidateSecret = prevRevalidate;
+    }
+  });
+
+  it('fails closed in production when both secrets are missing', () => {
+    const prevDedicated = env.academyMediaSigningSecret;
+    const prevRevalidate = env.revalidateSecret;
+    const prevNodeEnv = env.nodeEnv;
+    env.academyMediaSigningSecret = null;
+    env.revalidateSecret = null;
+    env.nodeEnv = 'production';
+    try {
+      assert.throws(
+        () => signingSecret(),
+        (err) =>
+          err instanceof AppError &&
+          err.code === 'ACADEMY_MEDIA_MISCONFIGURED' &&
+          err.status === 503,
+      );
+    } finally {
+      env.academyMediaSigningSecret = prevDedicated;
+      env.revalidateSecret = prevRevalidate;
+      env.nodeEnv = prevNodeEnv;
+    }
+  });
+
+  it('uses local test secret outside production when both are missing', () => {
+    const prevDedicated = env.academyMediaSigningSecret;
+    const prevRevalidate = env.revalidateSecret;
+    const prevNodeEnv = env.nodeEnv;
+    env.academyMediaSigningSecret = null;
+    env.revalidateSecret = null;
+    env.nodeEnv = 'test';
+    try {
+      assert.equal(signingSecret(), 'keepers-academy-local-test-secret');
+    } finally {
+      env.academyMediaSigningSecret = prevDedicated;
+      env.revalidateSecret = prevRevalidate;
+      env.nodeEnv = prevNodeEnv;
+    }
+  });
 });

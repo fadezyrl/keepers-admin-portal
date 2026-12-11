@@ -10,7 +10,8 @@
     "inspect-db": "node scripts/inspect-db.js",
     "seed:admin": "node scripts/seed-admin.js",
     "seed:demo": "node scripts/seed-demo-content.js",
-    "test": "node --test __tests__/deviceTokenService.test.js __tests__/notificationService.test.js __tests__/vehicleReadinessService.test.js __tests__/progressionLevels.test.js __tests__/rolePromotionService.test.js __tests__/contentMediaReplace.test.js __tests__/chatModerationService.test.js __tests__/chatBlockFilter.test.js __tests__/chatModerationSchemas.test.js __tests__/chatSoftDelete.test.js __tests__/convoyService.test.js __tests__/attendanceStatus.test.js __tests__/reputationDimensions.test.js __tests__/reviewService.test.js __tests__/celebrationService.test.js __tests__/integrationHardening.test.js __tests__/accountDeletionRequestService.test.js __tests__/marshallSpecializationService.test.js __tests__/academyService.test.js __tests__/geocodeService.test.js __tests__/roleDisplay.test.js"
+    "seed:p4-demo": "node scripts/seed-p4-demo-content.js",
+    "test": "node --test __tests__/deviceTokenService.test.js __tests__/notificationService.test.js __tests__/vehicleReadinessService.test.js __tests__/progressionLevels.test.js __tests__/rolePromotionService.test.js __tests__/contentMediaReplace.test.js __tests__/chatModerationService.test.js __tests__/chatBlockFilter.test.js __tests__/chatModerationSchemas.test.js __tests__/chatSoftDelete.test.js __tests__/convoyService.test.js __tests__/attendanceStatus.test.js __tests__/reputationDimensions.test.js __tests__/reviewService.test.js __tests__/celebrationService.test.js __tests__/integrationHardening.test.js __tests__/accountDeletionRequestService.test.js __tests__/marshallSpecializationService.test.js __tests__/academyService.test.js __tests__/geocodeService.test.js __tests__/roleDisplay.test.js __tests__/authRateLimits.test.js __tests__/memberDirectoryPrivacy.test.js __tests__/uploadValidation.test.js __tests__/chatUploadValidation.test.js __tests__/healthAndEnvSecurity.test.js __tests__/vehicleService.test.js __tests__/registrationOptions.test.js __tests__/tripCategories.test.js __tests__/p2FoundationClosure.test.js __tests__/gpsValidation.test.js __tests__/adventureRouteService.test.js __tests__/scoutingService.test.js __tests__/offlinePackService.test.js __tests__/convoyLiveService.test.js __tests__/recoveryAssistService.test.js __tests__/radarService.test.js __tests__/communityEcosystem.test.js __tests__/p4NotificationPrefs.test.js __tests__/p4WorkflowContracts.test.js"
   },
   "keywords": [
     "keepers",
@@ -27,6 +28,7 @@
     "express": "^5.3.0",
     "express-rate-limit": "^8.2.1",
     "express-validator": "^7.3.1",
+    "file-type": "^16.5.4",
     "firebase-admin": "^14.5.1",
     "helmet": "^8.1.0",
     "ioredis": "^6.0.0",

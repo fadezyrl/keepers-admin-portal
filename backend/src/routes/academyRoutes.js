@@ -1,7 +1,8 @@
 const express = require('express');
 const { asyncHandler } = require('../utils/asyncHandler');
-const { ok } = require('../utils/response');
+const { ok, created } = require('../utils/response');
 const academyService = require('../services/academyService');
+const academyAssessmentService = require('../services/academyAssessmentService');
 const {
   authenticate,
   requireApprovedMember,
@@ -135,6 +136,55 @@ router.post(
       data,
       isPublished ? 'Lesson published' : 'Lesson unpublished',
     );
+  }),
+);
+
+router.get(
+  '/manuals/:manualId/assessment',
+  requirePermission('academy.read', 'academy.manage'),
+  asyncHandler(async (req, res) => {
+    const data = await academyAssessmentService.getAssessmentForManual(
+      req.user,
+      req.params.manualId,
+    );
+    return ok(res, data);
+  }),
+);
+
+router.put(
+  '/admin/manuals/:manualId/assessment',
+  requirePermission('academy.manage'),
+  asyncHandler(async (req, res) => {
+    const data = await academyAssessmentService.upsertAssessment(
+      req.user,
+      req.params.manualId,
+      req.body || {},
+      req,
+    );
+    return ok(res, data, 'Assessment saved');
+  }),
+);
+
+router.post(
+  '/assessments/:assessmentId/attempts',
+  requirePermission('academy.read', 'academy.manage'),
+  asyncHandler(async (req, res) => {
+    const data = await academyAssessmentService.submitAttempt(
+      req.user,
+      req.params.assessmentId,
+      req.body || {},
+      req,
+    );
+    return created(res, data, 'Attempt recorded');
+  }),
+);
+
+router.get(
+  '/certificates/me',
+  requirePermission('academy.read', 'academy.manage'),
+  asyncHandler(async (req, res) => {
+    const data = await academyAssessmentService.myCertificates(req.user);
+    return ok(res, data);
   }),
 );
 

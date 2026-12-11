@@ -4,7 +4,11 @@ const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
 const rateLimit = require('express-rate-limit');
-const { env, assertRuntimeConfig } = require('./config/env');
+const {
+  env,
+  assertRuntimeConfig,
+  assertProductionSecurityHints,
+} = require('./config/env');
 const routes = require('./routes');
 const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
 const { createChatSocketServer } = require('./realtime/chatSocket');
@@ -59,6 +63,11 @@ async function start() {
     console.warn('[boot] Missing env vars (Auth/Storage features will be limited):', missing.join(', '));
   } else {
     console.log('[boot] Supabase Auth/Storage env configured');
+  }
+
+  const securityHints = assertProductionSecurityHints();
+  for (const hint of securityHints) {
+    console.warn(`[boot] ${hint}`);
   }
 
   if (!env.databaseUrl) {

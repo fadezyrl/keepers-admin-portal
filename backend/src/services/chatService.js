@@ -6,6 +6,7 @@ const { getAdminClient } = require('../config/supabase');
 const { createNotification } = require('./notificationService');
 const { isUserViewing } = require('./presenceStore');
 const { writeAudit } = require('./auditService');
+const { validateChatUploadBuffer } = require('../utils/uploadValidation');
 
 const TEXT_MAX = 4000;
 const IMAGE_MAX_BYTES = 10 * 1024 * 1024;
@@ -13,21 +14,6 @@ const VIDEO_MAX_BYTES = 50 * 1024 * 1024;
 const VOICE_MAX_BYTES = 5 * 1024 * 1024;
 const VIDEO_MAX_MS = 60 * 1000;
 const VOICE_MAX_MS = 120 * 1000;
-
-const CHAT_MIME = {
-  image: new Set(['image/jpeg', 'image/png', 'image/webp', 'image/heic']),
-  video: new Set(['video/mp4', 'video/quicktime', 'video/webm']),
-  voice: new Set([
-    'audio/mp4',
-    'audio/m4a',
-    'audio/x-m4a',
-    'audio/aac',
-    'audio/mpeg',
-    // Browser MediaRecorder (Chrome/Edge) — Android plays these; Safari prefers mp4/aac above.
-    'audio/webm',
-    'audio/ogg',
-  ]),
-};
 
 let socketHub = null;
 
@@ -838,10 +824,12 @@ async function uploadChatAttachment(conversationId, actor, file, meta = {}) {
   if (!['image', 'video', 'voice'].includes(kind)) {
     throw new AppError(400, 'INVALID_KIND', 'kind must be image, video, or voice');
   }
-  const mime = file.mimetype;
-  if (!CHAT_MIME[kind].has(mime)) {
-    throw new AppError(400, 'INVALID_TYPE', `MIME ${mime} not allowed for ${kind}`);
+
+  const validated = await validateChatUploadBuffer(file.buffer, file.mimetype, kind);
+  if (!validated.ok) {
+    throw new AppError(400, validated.code, validated.message);
   }
+  const mime = validated.mime;
 
   const size = file.size || file.buffer.length;
   const max =
@@ -861,7 +849,9 @@ async function uploadChatAttachment(conversationId, actor, file, meta = {}) {
   const admin = getAdminClient();
   if (!admin) throw new AppError(503, 'STORAGE_NOT_CONFIGURED', 'Storage not configured');
 
-  const ext = (file.originalname || mime.split('/')[1] || 'bin').split('.').pop();
+  const ext =
+    validated.ext ||
+    (file.originalname || mime.split('/')[1] || 'bin').split('.').pop();
   const path = `${conversationId}/${actor.id}/${Date.now()}-${randomUUID()}.${ext}`;
   const { error } = await admin.storage.from('chat').upload(path, file.buffer, {
     contentType: mime,

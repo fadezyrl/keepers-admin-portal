@@ -28,6 +28,13 @@ function sanitizeVehicleForViewer(vehicle, allowVin) {
     year: vehicle.year,
     image: vehicle.image,
     is_primary: vehicle.is_primary,
+    isPrimary: Boolean(vehicle.is_primary),
+    color: vehicle.color || null,
+    notes: vehicle.notes || null,
+    driveType: vehicle.drive_type || vehicle.driveType || null,
+    tireSize: vehicle.tire_size || vehicle.tireSize || null,
+    recoveryGear: vehicle.recovery_gear || vehicle.recoveryGear || null,
+    modifications: vehicle.modifications || null,
   };
   if (allowVin && vehicle.vin) {
     out.vin = vehicle.vin;
@@ -80,6 +87,19 @@ async function getMembershipProgressionCounts(memberId) {
   return { levels, roles };
 }
 
+function canViewMemberContactPii(viewer, memberId) {
+  if (!viewer) return false;
+  if (viewer.id && memberId && String(viewer.id) === String(memberId)) {
+    return true;
+  }
+  // P4: peers with members.read must NOT see email/phone.
+  // Admin operational roles only (manage / dashboard).
+  return (
+    hasPermission(viewer, 'members.manage') ||
+    hasPermission(viewer, 'dashboard.read')
+  );
+}
+
 async function listMembers({
   q,
   status,
@@ -88,6 +108,7 @@ async function listMembers({
   specialization,
   page = 1,
   limit = 20,
+  includeContactPii = true,
 }) {
   const offset = (page - 1) * limit;
   const where = [];
@@ -105,9 +126,16 @@ async function listMembers({
 
   if (q) {
     params.push(`%${q}%`);
-    where.push(
-      `(mp.first_name ILIKE $${params.length} OR mp.last_name ILIKE $${params.length} OR mp.username ILIKE $${params.length} OR mp.email ILIKE $${params.length})`,
-    );
+    if (includeContactPii) {
+      where.push(
+        `(mp.first_name ILIKE $${params.length} OR mp.last_name ILIKE $${params.length} OR mp.username ILIKE $${params.length} OR mp.email ILIKE $${params.length})`,
+      );
+    } else {
+      // Directory search must not enable email enumeration via contact fields.
+      where.push(
+        `(mp.first_name ILIKE $${params.length} OR mp.last_name ILIKE $${params.length} OR mp.username ILIKE $${params.length})`,
+      );
+    }
   }
   if (membership) {
     const { resolveLevelCode } = require('./progressionLevels');
@@ -187,29 +215,34 @@ async function listMembers({
     .catch(() => new Map());
 
   return {
-    items: result.rows.map((row) => ({
-      id: row.id,
-      firstName: row.first_name,
-      lastName: row.last_name,
-      name: `${row.first_name} ${row.last_name}`.trim(),
-      username: row.username,
-      email: row.email,
-      phone: row.phone,
-      nationality: row.nationality,
-      avatar: row.avatar_url,
-      status: row.deleted_at ? 'deleted' : row.status,
-      completedTrips: row.completed_trips,
-      membership: membershipLabel(row),
-      membershipCode: row.membership_code,
-      membershipRankGroup: row.membership_rank_group || null,
-      membershipRank:
-        row.membership_rank != null ? Number(row.membership_rank) : null,
-      roles: row.roles || [],
-      marshallSpecializations: specsByUser.get(row.id) || [],
-      vehicle: row.vehicle,
-      createdAt: row.created_at,
-      deletedAt: row.deleted_at || null,
-    })),
+    items: result.rows.map((row) => {
+      const item = {
+        id: row.id,
+        firstName: row.first_name,
+        lastName: row.last_name,
+        name: `${row.first_name} ${row.last_name}`.trim(),
+        username: row.username,
+        nationality: row.nationality,
+        avatar: row.avatar_url,
+        status: row.deleted_at ? 'deleted' : row.status,
+        completedTrips: row.completed_trips,
+        membership: membershipLabel(row),
+        membershipCode: row.membership_code,
+        membershipRankGroup: row.membership_rank_group || null,
+        membershipRank:
+          row.membership_rank != null ? Number(row.membership_rank) : null,
+        roles: row.roles || [],
+        marshallSpecializations: specsByUser.get(row.id) || [],
+        vehicle: row.vehicle,
+        createdAt: row.created_at,
+        deletedAt: row.deleted_at || null,
+      };
+      if (includeContactPii) {
+        item.email = row.email;
+        item.phone = row.phone;
+      }
+      return item;
+    }),
     pagination: {
       page,
       limit,
@@ -238,7 +271,8 @@ async function getMemberById(id, viewer) {
     [id],
   );
   const vehicle = await query(
-    `SELECT id, manufacturer, model, model_year AS year, vin, image_url AS image, is_primary
+    `SELECT id, manufacturer, model, model_year AS year, vin, image_url AS image, is_primary,
+            color, notes, drive_type, tire_size, recovery_gear, modifications
      FROM vehicles WHERE user_id = $1 AND deleted_at IS NULL ORDER BY is_primary DESC`,
     [id],
   );
@@ -310,19 +344,25 @@ async function getMemberById(id, viewer) {
   const rawVehicle = showVehicle ? vehicle.rows[0] || null : null;
   const rawVehicles = showVehicle ? vehicle.rows : [];
 
+  const includeContactPii = canViewMemberContactPii(viewer, id);
+
   return {
     id: mp.id,
     firstName: mp.first_name,
     lastName: mp.last_name,
     name: `${mp.first_name} ${mp.last_name}`.trim(),
     username: mp.username,
-    email: mp.email,
-    phone: mp.phone,
+    ...(includeContactPii
+      ? { email: mp.email, phone: mp.phone }
+      : {}),
     nationality: mp.nationality,
     gender: mp.gender,
     bio: mp.bio,
     avatar: mp.avatar_url,
     status: mp.deleted_at ? 'deleted' : mp.status,
+    membershipNumber: mp.membership_number || null,
+    interests: Array.isArray(mp.interests) ? mp.interests : [],
+    homepagePreferences: mp.homepage_preferences || {},
     completedTrips: stats.completedTrips,
     membership: membershipLabel(mp),
     membershipCode: mp.membership_code,
@@ -409,6 +449,60 @@ async function updateOwnProfile(userId, payload, req) {
     }
   }
 
+  if (payload.interests !== undefined) {
+    if (!Array.isArray(payload.interests)) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'interests must be an array');
+    }
+    const interests = payload.interests
+      .map((v) => String(v || '').trim())
+      .filter(Boolean)
+      .slice(0, 20);
+    params.push(interests);
+    fields.push(`interests = $${params.length}`);
+  }
+
+  if (payload.homepagePreferences !== undefined) {
+    if (
+      !payload.homepagePreferences ||
+      typeof payload.homepagePreferences !== 'object' ||
+      Array.isArray(payload.homepagePreferences)
+    ) {
+      throw new AppError(
+        400,
+        'VALIDATION_ERROR',
+        'homepagePreferences must be an object',
+      );
+    }
+    const allowedKeys = [
+      'showAnnouncements',
+      'showSponsors',
+      'showFeatured',
+      'showStats',
+      'showGallery',
+    ];
+    const prefs = {};
+    for (const key of allowedKeys) {
+      if (payload.homepagePreferences[key] !== undefined) {
+        prefs[key] = Boolean(payload.homepagePreferences[key]);
+      }
+    }
+    params.push(JSON.stringify(prefs));
+    fields.push(
+      `homepage_preferences = COALESCE(homepage_preferences, '{}'::jsonb) || $${params.length}::jsonb`,
+    );
+  }
+
+  // membership_number, roles, membership level, status are admin-controlled — ignored if sent
+  if (
+    payload.membershipNumber !== undefined ||
+    payload.membership_number !== undefined ||
+    payload.roles !== undefined ||
+    payload.membershipLevelId !== undefined ||
+    payload.completedTrips !== undefined
+  ) {
+    // silently ignore protected fields from self-update
+  }
+
   if (fields.length) {
     params.push(userId);
     await query(
@@ -470,14 +564,21 @@ async function updateOwnProfile(userId, payload, req) {
 
   if (payload.notificationPrefs) {
     await query(
-      `INSERT INTO notification_preferences (user_id, trips, events, club, registrations, ratings)
+      `INSERT INTO notification_preferences (
+         user_id, trips, events, club, registrations, ratings,
+         community, rewards, marketplace, academy
+       )
        VALUES (
          $1,
          COALESCE($2, TRUE),
          COALESCE($3, TRUE),
          COALESCE($4, TRUE),
          COALESCE($5, TRUE),
-         COALESCE($6, TRUE)
+         COALESCE($6, TRUE),
+         COALESCE($7, TRUE),
+         COALESCE($8, TRUE),
+         COALESCE($9, TRUE),
+         COALESCE($10, TRUE)
        )
        ON CONFLICT (user_id) DO UPDATE SET
          trips = COALESCE($2, notification_preferences.trips),
@@ -485,6 +586,10 @@ async function updateOwnProfile(userId, payload, req) {
          club = COALESCE($4, notification_preferences.club),
          registrations = COALESCE($5, notification_preferences.registrations),
          ratings = COALESCE($6, notification_preferences.ratings),
+         community = COALESCE($7, notification_preferences.community),
+         rewards = COALESCE($8, notification_preferences.rewards),
+         marketplace = COALESCE($9, notification_preferences.marketplace),
+         academy = COALESCE($10, notification_preferences.academy),
          updated_at = NOW()`,
       [
         userId,
@@ -493,6 +598,10 @@ async function updateOwnProfile(userId, payload, req) {
         payload.notificationPrefs.club,
         payload.notificationPrefs.registrations,
         payload.notificationPrefs.ratings,
+        payload.notificationPrefs.community,
+        payload.notificationPrefs.rewards,
+        payload.notificationPrefs.marketplace,
+        payload.notificationPrefs.academy,
       ],
     );
   }
@@ -733,6 +842,7 @@ async function directory({ q, membership, specialization, role, page = 1, limit 
     status: 'approved',
     page,
     limit,
+    includeContactPii: false,
   });
 }
 
@@ -1249,4 +1359,5 @@ module.exports = {
   directory,
   getDeletionImpact,
   permanentlyDeleteMember,
+  canViewMemberContactPii,
 };

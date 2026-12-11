@@ -2,19 +2,28 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useAuth } from "@/lib/auth";
+import { hasAdminAccess, useAuth } from "@/lib/auth";
 import { Sidebar } from "@/components/admin/Sidebar";
 import { LoadingBlock } from "@/components/ui/StateBlock";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
-  const { token, loading } = useAuth();
+  const { token, user, loading, logout } = useAuth();
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
-    if (!loading && !token) router.replace("/login");
-  }, [loading, token, router]);
+    if (loading) return;
+    if (!token) {
+      router.replace("/login");
+      return;
+    }
+    // Defense-in-depth: token alone is insufficient if cached user lost admin access.
+    if (user && !hasAdminAccess(user)) {
+      logout();
+      router.replace("/login");
+    }
+  }, [loading, token, user, router, logout]);
 
   useEffect(() => {
     try {

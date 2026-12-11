@@ -19,6 +19,12 @@ const PREF_MAP = {
   admin: null, // always deliver
   upgrade: 'ratings',
   chat: 'chat',
+  // P4 community ecosystem (columns added in 031; default TRUE)
+  community: 'community',
+  rewards: 'rewards',
+  marketplace: 'marketplace',
+  academy: 'academy',
+  passport: 'community',
 };
 
 const INVALID_FCM_CODES = new Set([
@@ -37,6 +43,11 @@ function mapDeepLink(type, data = {}) {
   if (type === 'upgrade') return 'keepers://progress';
   if (type === 'announcement' || type === 'club') return 'keepers://home';
   if (type === 'admin') return 'keepers://settings';
+  if (type === 'community' || data.postId) return 'keepers://community';
+  if (type === 'passport') return 'keepers://passport';
+  if (type === 'academy') return 'keepers://academy';
+  if (type === 'rewards') return 'keepers://rewards';
+  if (type === 'marketplace') return 'keepers://marketplace';
   return 'keepers://notifications';
 }
 
@@ -77,6 +88,10 @@ async function getPreference(userId) {
       registrations: true,
       ratings: true,
       chat: true,
+      community: true,
+      rewards: true,
+      marketplace: true,
+      academy: true,
     }
   );
 }
@@ -90,6 +105,16 @@ function isPreferred(type, prefs) {
   }
   if (key === 'ratings' && prefs.ratings == null) return true;
   if (key === 'chat' && prefs.chat == null) return true;
+  // P4 columns: treat missing (pre-031) as enabled
+  if (
+    (key === 'community' ||
+      key === 'rewards' ||
+      key === 'marketplace' ||
+      key === 'academy') &&
+    prefs[key] == null
+  ) {
+    return true;
+  }
   return prefs[key] !== false;
 }
 
@@ -346,6 +371,120 @@ async function listTripParticipantIds(tripId, statuses = ['registered', 'pending
   return res.rows.map((r) => r.user_id);
 }
 
+/**
+ * Admin-triggered targeted notifications.
+ * Audience: all | members | marshalls | userIds | tripParticipants
+ */
+async function adminSendNotification(payload, actor, req) {
+  const { AppError } = require('../utils/AppError');
+  const { writeAudit } = require('./auditService');
+  const { hasPermission } = require('../middleware/auth');
+
+  if (
+    !hasPermission(actor, 'notifications.manage') &&
+    !hasPermission(actor, 'announcements.manage')
+  ) {
+    throw new AppError(403, 'FORBIDDEN', 'Cannot send notifications');
+  }
+
+  const title = String(payload.title || '').trim();
+  const body = String(payload.body || '').trim();
+  if (!title || title.length > 120) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'title is required (max 120 chars)');
+  }
+  if (!body || body.length > 2000) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'body is required (max 2000 chars)');
+  }
+
+  const type = String(payload.type || 'admin').trim();
+  if (!['admin', 'club', 'announcement', 'reminder'].includes(type)) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Invalid notification type');
+  }
+
+  const audience = String(payload.audience || 'all').trim();
+  let userIds = [];
+
+  if (audience === 'userIds') {
+    if (!Array.isArray(payload.userIds) || payload.userIds.length === 0) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'userIds required for audience=userIds');
+    }
+    if (payload.userIds.length > 500) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'Maximum 500 recipients per send');
+    }
+    userIds = payload.userIds.map(String);
+  } else if (audience === 'tripParticipants') {
+    if (!payload.tripId) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'tripId required for tripParticipants');
+    }
+    userIds = await listTripParticipantIds(payload.tripId, [
+      'registered',
+      'pending',
+      'waitlist',
+    ]);
+  } else if (audience === 'marshalls') {
+    const res = await query(
+      `SELECT DISTINCT ur.user_id
+       FROM user_roles ur
+       JOIN roles r ON r.id = ur.role_id
+       JOIN member_profiles mp ON mp.id = ur.user_id
+       WHERE r.code IN ('marshall', 'pre_marshall')
+         AND mp.deleted_at IS NULL
+         AND mp.status = 'approved'`,
+    );
+    userIds = res.rows.map((r) => r.user_id);
+  } else if (audience === 'members' || audience === 'all') {
+    const res = await query(
+      `SELECT id FROM member_profiles
+       WHERE deleted_at IS NULL AND status = 'approved'`,
+    );
+    userIds = res.rows.map((r) => r.id);
+  } else {
+    throw new AppError(
+      400,
+      'VALIDATION_ERROR',
+      'audience must be all, members, marshalls, userIds, or tripParticipants',
+    );
+  }
+
+  const batchKey =
+    payload.idempotencyKey ||
+    `admin.send:${actor.id}:${Date.now()}:${title.slice(0, 24)}`;
+
+  const rows = await notifyMany(userIds, {
+    type,
+    title,
+    body,
+    data: {
+      ...(payload.data && typeof payload.data === 'object' ? payload.data : {}),
+      screen: payload.deepLink || payload.screen || 'keepers://notifications',
+      sentBy: actor.id,
+    },
+    idempotencyKey: batchKey,
+  });
+
+  await writeAudit({
+    actorId: actor.id,
+    action: 'notifications.admin_send',
+    entityType: 'notifications',
+    entityId: null,
+    metadata: {
+      audience,
+      type,
+      recipientCount: rows.length,
+      title,
+      tripId: payload.tripId || null,
+    },
+    req,
+  });
+
+  return {
+    sent: rows.length,
+    audience,
+    type,
+    idempotencyKey: batchKey,
+  };
+}
+
 module.exports = {
   createNotification,
   notifyMany,
@@ -353,5 +492,6 @@ module.exports = {
   listAdminUserIds,
   listEligibleMemberIdsForTrip,
   listTripParticipantIds,
+  adminSendNotification,
   mapDeepLink,
 };

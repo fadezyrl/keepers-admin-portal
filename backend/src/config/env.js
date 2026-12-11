@@ -28,6 +28,12 @@ const env = {
   maxUploadBytes: Number(process.env.MAX_UPLOAD_BYTES || 52428800),
   nextRevalidateUrl: required('NEXT_REVALIDATE_URL'),
   revalidateSecret: required('REVALIDATE_SECRET'),
+  /**
+   * Dedicated HMAC secret for Academy media URLs (P1.1).
+   * Falls back to REVALIDATE_SECRET when unset. Never falls back to
+   * service-role keys or hardcoded strings in production.
+   */
+  academyMediaSigningSecret: required('ACADEMY_MEDIA_SIGNING_SECRET'),
   firebaseProjectId: required('FIREBASE_PROJECT_ID') || 'keepers-68d3e',
   /** Optional. Required for multi-instance chat presence / FCM suppress. */
   redisUrl: required('REDIS_URL'),
@@ -46,4 +52,31 @@ function assertRuntimeConfig() {
   return missing;
 }
 
-module.exports = { env, assertRuntimeConfig };
+/** True when Academy HMAC can resolve without the local-only fallback. */
+function isAcademyMediaSigningConfigured() {
+  const dedicated = (env.academyMediaSigningSecret || '').trim();
+  const revalidate = (env.revalidateSecret || '').trim();
+  return Boolean(dedicated || revalidate);
+}
+
+/**
+ * Production soft-warnings (do not crash boot — Academy requests still fail-closed).
+ * Never include secret values.
+ */
+function assertProductionSecurityHints() {
+  const warnings = [];
+  if (env.nodeEnv !== 'production') return warnings;
+  if (!isAcademyMediaSigningConfigured()) {
+    warnings.push(
+      'ACADEMY_MEDIA_SIGNING_SECRET or REVALIDATE_SECRET required for Academy media in production',
+    );
+  }
+  return warnings;
+}
+
+module.exports = {
+  env,
+  assertRuntimeConfig,
+  isAcademyMediaSigningConfigured,
+  assertProductionSecurityHints,
+};

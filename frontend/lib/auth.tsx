@@ -10,10 +10,15 @@ import {
   type ReactNode,
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import {
+  clearAdminSessionStorage,
+  hasAdminAccess,
+  toPersistedAdminUser,
+  type PersistedAdminUser,
+  ADMIN_USER_KEY,
+} from "./adminSession";
 import { api, ApiError, getStoredToken, setStoredToken, wakeApiIfNeeded } from "./api";
 import type { AdminUser, AuthSession } from "./types";
-
-const USER_KEY = "keepers_admin_user";
 
 type LoginResult = {
   session: AuthSession | null;
@@ -34,11 +39,14 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-function readStoredUser(): AdminUser | null {
+function readStoredUser(): PersistedAdminUser | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = localStorage.getItem(USER_KEY);
-    return raw ? (JSON.parse(raw) as AdminUser) : null;
+    const raw = localStorage.getItem(ADMIN_USER_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PersistedAdminUser;
+    if (!parsed?.id) return null;
+    return toPersistedAdminUser(parsed as AdminUser);
   } catch {
     return null;
   }
@@ -46,20 +54,17 @@ function readStoredUser(): AdminUser | null {
 
 function persistUser(user: AdminUser | null) {
   if (typeof window === "undefined") return;
-  if (user) localStorage.setItem(USER_KEY, JSON.stringify(user));
-  else localStorage.removeItem(USER_KEY);
+  if (user) {
+    localStorage.setItem(
+      ADMIN_USER_KEY,
+      JSON.stringify(toPersistedAdminUser(user)),
+    );
+  } else {
+    localStorage.removeItem(ADMIN_USER_KEY);
+  }
 }
 
-function hasAdminAccess(user: AdminUser): boolean {
-  const roleCodes = (user.roles || []).map((r) =>
-    typeof r === "string" ? r : r.code,
-  );
-  if (roleCodes.some((c) => ["admin", "super_admin"].includes(c))) return true;
-  const perms = user.permissions || [];
-  return perms.includes("dashboard.read") || perms.includes("members.manage");
-}
-
-function permissionFingerprint(user: AdminUser | null) {
+function permissionFingerprint(user: AdminUser | PersistedAdminUser | null) {
   if (!user) return "";
   const roles = (user.roles || [])
     .map((r) => (typeof r === "string" ? r : r.code))
@@ -75,34 +80,71 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AdminUser | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const clearSession = useCallback(() => {
+    queryClient.clear();
+    setStoredToken(null);
+    clearAdminSessionStorage();
+    persistUser(null);
+    setToken(null);
+    setUser(null);
+  }, [queryClient]);
+
+  const applyMe = useCallback(
+    (me: AdminUser, previous: AdminUser | PersistedAdminUser | null) => {
+      if (!hasAdminAccess(me)) {
+        clearSession();
+        return false;
+      }
+      const prev = permissionFingerprint(previous);
+      const next = permissionFingerprint(me);
+      if (prev && prev !== next) {
+        queryClient.clear();
+      }
+      setUser(me);
+      persistUser(me);
+      return true;
+    },
+    [clearSession, queryClient],
+  );
+
   useEffect(() => {
     const stored = getStoredToken();
     const storedUser = readStoredUser();
     setToken(stored);
-    setUser(storedUser);
+    setUser(storedUser as AdminUser | null);
     setLoading(false);
 
     if (!stored) return;
 
-    api
-      .get<AdminUser>("/auth/me")
-      .then((me) => {
-        const prev = permissionFingerprint(storedUser);
-        const next = permissionFingerprint(me);
-        if (prev && prev !== next) {
-          queryClient.clear();
-        }
-        setUser(me);
-        persistUser(me);
-      })
-      .catch(() => {
-        queryClient.clear();
-        setStoredToken(null);
-        persistUser(null);
-        setToken(null);
-        setUser(null);
-      });
-  }, [queryClient]);
+    let cancelled = false;
+
+    const revalidate = () => {
+      api
+        .get<AdminUser>("/auth/me")
+        .then((me) => {
+          if (cancelled) return;
+          applyMe(me, storedUser);
+        })
+        .catch(() => {
+          if (cancelled) return;
+          clearSession();
+        });
+    };
+
+    revalidate();
+
+    const onFocus = () => {
+      if (document.visibilityState === "visible") revalidate();
+    };
+    const interval = window.setInterval(revalidate, 5 * 60 * 1000);
+    window.addEventListener("visibilitychange", onFocus);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      window.removeEventListener("visibilitychange", onFocus);
+    };
+  }, [applyMe, clearSession]);
 
   const login = useCallback(
     async (email: string, password: string) => {
@@ -141,23 +183,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(() => {
-    queryClient.clear();
-    setStoredToken(null);
-    persistUser(null);
-    setToken(null);
-    setUser(null);
-  }, [queryClient]);
+    const current = getStoredToken();
+    if (current) {
+      void api
+        .post("/auth/logout", undefined, { auth: true })
+        .catch(() => undefined);
+    }
+    clearSession();
+  }, [clearSession]);
 
   const refreshMe = useCallback(async () => {
     const me = await api.get<AdminUser>("/auth/me");
-    const prev = permissionFingerprint(user);
-    const next = permissionFingerprint(me);
-    if (prev && prev !== next) {
-      queryClient.clear();
-    }
-    setUser(me);
-    persistUser(me);
-  }, [user, queryClient]);
+    applyMe(me, user);
+  }, [user, applyMe]);
 
   const value = useMemo(
     () => ({ token, user, loading, login, logout, refreshMe }),
@@ -172,3 +210,5 @@ export function useAuth() {
   if (!ctx) throw new Error("useAuth must be used within AuthProvider");
   return ctx;
 }
+
+export { hasAdminAccess };

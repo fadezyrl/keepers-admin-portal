@@ -6,18 +6,37 @@ const { presets: cachePresets } = require('./cacheInvalidationService');
 const { hasPermission } = require('../middleware/auth');
 const { getAdminClient } = require('../config/supabase');
 
-async function listSponsors({ activeOnly = false } = {}) {
-  const res = await query(
-    `SELECT * FROM sponsors
-     WHERE deleted_at IS NULL AND ($1::boolean = FALSE OR is_active = TRUE)
-     ORDER BY display_order, name`,
-    [activeOnly],
-  );
+async function listSponsors({ activeOnly = false, placement = null } = {}) {
+  let res;
+  try {
+    res = await query(
+      `SELECT * FROM sponsors
+       WHERE deleted_at IS NULL
+         AND ($1::boolean = FALSE OR is_active = TRUE)
+         AND (
+           $2::text IS NULL
+           OR COALESCE(placement, 'home') = $2
+           OR COALESCE(placement, 'home') = 'both'
+         )
+       ORDER BY display_order, name`,
+      [activeOnly, placement],
+    );
+  } catch {
+    // Pre-migration 029: placement/description columns may be absent
+    res = await query(
+      `SELECT * FROM sponsors
+       WHERE deleted_at IS NULL AND ($1::boolean = FALSE OR is_active = TRUE)
+       ORDER BY display_order, name`,
+      [activeOnly],
+    );
+  }
   return res.rows.map((s) => ({
     id: s.id,
     name: s.name,
     logo: s.logo_url,
     url: s.website_url,
+    description: s.description || null,
+    placement: s.placement || 'home',
     displayOrder: s.display_order,
     isActive: s.is_active,
   }));
@@ -28,6 +47,25 @@ async function upsertSponsor(payload, actor, req) {
     throw new AppError(403, 'FORBIDDEN', 'Cannot manage sponsors');
   }
 
+  const placementRaw = payload.placement;
+  let placement = null;
+  if (placementRaw !== undefined && placementRaw !== null && placementRaw !== '') {
+    placement = String(placementRaw).trim().toLowerCase();
+    if (!['home', 'partners', 'both'].includes(placement)) {
+      throw new AppError(
+        400,
+        'VALIDATION_ERROR',
+        'placement must be home, partners, or both',
+      );
+    }
+  }
+  const description =
+    payload.description === undefined
+      ? null
+      : payload.description === null || payload.description === ''
+        ? null
+        : String(payload.description).trim().slice(0, 2000);
+
   if (payload.id) {
     const updated = await query(
       `UPDATE sponsors SET
@@ -36,8 +74,10 @@ async function upsertSponsor(payload, actor, req) {
          website_url = COALESCE($3, website_url),
          display_order = COALESCE($4, display_order),
          is_active = COALESCE($5, is_active),
-         updated_by = $6
-       WHERE id = $7 AND deleted_at IS NULL
+         description = COALESCE($6, description),
+         placement = COALESCE($7, placement),
+         updated_by = $8
+       WHERE id = $9 AND deleted_at IS NULL
        RETURNING *`,
       [
         payload.name ?? null,
@@ -45,6 +85,8 @@ async function upsertSponsor(payload, actor, req) {
         payload.url ?? null,
         payload.displayOrder ?? null,
         payload.isActive ?? null,
+        description,
+        placement,
         actor.id,
         payload.id,
       ],
@@ -55,14 +97,20 @@ async function upsertSponsor(payload, actor, req) {
   }
 
   const inserted = await query(
-    `INSERT INTO sponsors (name, logo_url, website_url, display_order, is_active, created_by, updated_by)
-     VALUES ($1,$2,$3,COALESCE($4,0),COALESCE($5,TRUE),$6,$6) RETURNING *`,
+    `INSERT INTO sponsors (
+       name, logo_url, website_url, display_order, is_active,
+       description, placement, created_by, updated_by
+     )
+     VALUES ($1,$2,$3,COALESCE($4,0),COALESCE($5,TRUE),$6,COALESCE($7,'home'),$8,$8)
+     RETURNING *`,
     [
       payload.name,
       payload.logo || null,
       payload.url || null,
       payload.displayOrder,
       payload.isActive,
+      description,
+      placement || 'home',
       actor.id,
     ],
   );
@@ -605,18 +653,50 @@ async function uploadFile({ bucket, path, buffer, contentType, upsert = true }) 
 }
 
 async function getHomeFeed(userId) {
-  const [heroes, trips, sponsors, gallery] = await Promise.all([
-    listHeroSlides(),
-    query(
-      `SELECT t.*, ml.code AS required_membership_code, ml.name AS required_membership_name
-       FROM trips t
-       LEFT JOIN membership_levels ml ON ml.id = t.required_membership_level_id
-       WHERE t.status = 'published' AND t.deleted_at IS NULL AND t.trip_date >= CURRENT_DATE
-       ORDER BY t.trip_date ASC LIMIT 6`,
-    ),
-    listSponsors({ activeOnly: true }),
-    listGallery(),
-  ]);
+  const [heroes, trips, sponsors, gallery, announcementsRes, profileRes, myRegsRes] =
+    await Promise.all([
+      listHeroSlides(),
+      query(
+        `SELECT t.*, ml.code AS required_membership_code, ml.name AS required_membership_name
+         FROM trips t
+         LEFT JOIN membership_levels ml ON ml.id = t.required_membership_level_id
+         WHERE t.status = 'published' AND t.deleted_at IS NULL AND t.trip_date >= CURRENT_DATE
+         ORDER BY t.trip_date ASC LIMIT 6`,
+      ),
+      listSponsors({ activeOnly: true, placement: 'home' }),
+      listGallery(),
+      query(
+        `SELECT id, title, body, published_at, target_audience
+         FROM announcements
+         WHERE deleted_at IS NULL
+           AND status = 'published'
+         ORDER BY published_at DESC NULLS LAST, created_at DESC
+         LIMIT 5`,
+      ).catch(() => ({ rows: [] })),
+      query(
+        `SELECT first_name, last_name, membership_number, completed_trips,
+                homepage_preferences, interests,
+                ml.display_name AS membership_display_name,
+                ml.name AS membership_name,
+                ml.code AS membership_code
+         FROM member_profiles mp
+         LEFT JOIN membership_levels ml ON ml.id = mp.membership_level_id
+         WHERE mp.id = $1 AND mp.deleted_at IS NULL`,
+        [userId],
+      ).catch(() => ({ rows: [] })),
+      query(
+        `SELECT tr.status, t.id AS trip_id, t.title, t.trip_date, t.destination
+         FROM trip_registrations tr
+         JOIN trips t ON t.id = tr.trip_id
+         WHERE tr.user_id = $1
+           AND tr.status IN ('registered', 'pending', 'waitlist')
+           AND t.deleted_at IS NULL
+           AND t.trip_date >= CURRENT_DATE
+         ORDER BY t.trip_date ASC
+         LIMIT 5`,
+        [userId],
+      ).catch(() => ({ rows: [] })),
+    ]);
 
   const { mapTrip } = require('./tripService');
   const upcoming = [];
@@ -624,11 +704,54 @@ async function getHomeFeed(userId) {
     upcoming.push(await mapTrip(row, { userId }));
   }
 
+  const profile = profileRes.rows[0] || null;
+  const prefs = profile?.homepage_preferences || {};
+  const firstName = profile?.first_name || null;
+  const hour = new Date().getHours();
+  const greeting =
+    hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+
   return {
     heroSlides: heroes,
     upcomingTrips: upcoming,
     sponsors,
     gallery,
+    announcements: (announcementsRes.rows || []).map((a) => ({
+      id: a.id,
+      title: a.title,
+      body: a.body,
+      publishedAt: a.published_at,
+      targetAudience: a.target_audience,
+    })),
+    welcome: {
+      greeting,
+      firstName,
+      membershipNumber: profile?.membership_number || null,
+      membership:
+        profile?.membership_display_name ||
+        profile?.membership_name ||
+        profile?.membership_code ||
+        null,
+      interests: Array.isArray(profile?.interests) ? profile.interests : [],
+    },
+    stats: {
+      completedTrips: profile?.completed_trips ?? 0,
+      upcomingRegistrations: (myRegsRes.rows || []).length,
+    },
+    myUpcomingRegistrations: (myRegsRes.rows || []).map((r) => ({
+      tripId: r.trip_id,
+      title: r.title,
+      tripDate: r.trip_date,
+      destination: r.destination,
+      status: r.status,
+    })),
+    sectionVisibility: {
+      showAnnouncements: prefs.showAnnouncements !== false,
+      showSponsors: prefs.showSponsors !== false,
+      showFeatured: prefs.showFeatured !== false,
+      showStats: prefs.showStats !== false,
+      showGallery: prefs.showGallery !== false,
+    },
   };
 }
 

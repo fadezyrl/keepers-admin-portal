@@ -360,6 +360,10 @@ async function me(userId) {
           club: prefs.rows[0].club,
           registrations: prefs.rows[0].registrations !== false,
           ratings: prefs.rows[0].ratings !== false,
+          community: prefs.rows[0].community !== false,
+          rewards: prefs.rows[0].rewards !== false,
+          marketplace: prefs.rows[0].marketplace !== false,
+          academy: prefs.rows[0].academy !== false,
         }
       : {
           trips: true,
@@ -367,6 +371,10 @@ async function me(userId) {
           club: true,
           registrations: true,
           ratings: true,
+          community: true,
+          rewards: true,
+          marketplace: true,
+          academy: true,
         },
     privacy: {
       showVehicle: ctx.profile.privacy_show_vehicle,

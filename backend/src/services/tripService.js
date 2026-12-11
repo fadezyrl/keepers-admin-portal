@@ -1512,6 +1512,59 @@ async function getBoolSetting(key, fallback = false) {
   return fallback;
 }
 
+function normalizeRegistrationOptions(body = {}) {
+  const clampInt = (value, max, field) => {
+    if (value === undefined || value === null || value === '') return 0;
+    const n = Number(value);
+    if (!Number.isInteger(n) || n < 0 || n > max) {
+      throw new AppError(
+        400,
+        'VALIDATION_ERROR',
+        `${field} must be an integer between 0 and ${max}`,
+      );
+    }
+    return n;
+  };
+
+  const campingRaw = body.campingMode ?? body.camping_mode ?? null;
+  let campingMode = null;
+  if (campingRaw !== null && campingRaw !== undefined && campingRaw !== '') {
+    campingMode = String(campingRaw).trim().toLowerCase();
+    if (!['day', 'camping', 'overnight'].includes(campingMode)) {
+      throw new AppError(
+        400,
+        'VALIDATION_ERROR',
+        'campingMode must be day, camping, or overnight',
+      );
+    }
+  }
+
+  const meetingPointNoteRaw =
+    body.meetingPointNote ?? body.meeting_point_note ?? null;
+  const meetingPointNote =
+    meetingPointNoteRaw === null ||
+    meetingPointNoteRaw === undefined ||
+    meetingPointNoteRaw === ''
+      ? null
+      : String(meetingPointNoteRaw).trim().slice(0, 500);
+
+  const safetyAccepted =
+    body.safetyAccepted === true || body.safety_accepted === true;
+  const emergencyConfirmed =
+    body.emergencyConfirmed === true || body.emergency_confirmed === true;
+
+  return {
+    vehicleId: body.vehicleId || body.vehicle_id || null,
+    passengersCount: clampInt(body.passengersCount ?? body.passengers_count, 20, 'passengersCount'),
+    childrenCount: clampInt(body.childrenCount ?? body.children_count, 20, 'childrenCount'),
+    petsCount: clampInt(body.petsCount ?? body.pets_count, 10, 'petsCount'),
+    campingMode,
+    meetingPointNote,
+    safetyAccepted,
+    emergencyConfirmed,
+  };
+}
+
 async function joinTrip(tripId, user, req) {
   const profile = user.profile;
   if (!profile || profile.status !== 'approved') {
@@ -1524,6 +1577,18 @@ async function joinTrip(tripId, user, req) {
     req?.body?.requirementIds,
     catalog,
   );
+  const registrationOptions = normalizeRegistrationOptions(req?.body || {});
+  if (
+    !registrationOptions.safetyAccepted ||
+    !registrationOptions.emergencyConfirmed
+  ) {
+    throw new AppError(
+      400,
+      'SAFETY_REQUIRED',
+      'Safety briefing acceptance and emergency contact confirmation are required to register',
+    );
+  }
+  const vehicleService = require('./vehicleService');
 
   const requiresApproval = await getBoolSetting('trip_join_requires_approval', false);
   const allowWaitlist = await getBoolSetting('trip_join_allow_waitlist', false);
@@ -1617,20 +1682,79 @@ async function joinTrip(tripId, user, req) {
       }
     }
 
+    let vehicleId = registrationOptions.vehicleId;
+    if (vehicleId) {
+      await vehicleService.assertOwnedVehicle(user.id, vehicleId, client);
+    } else {
+      const primary = await client.query(
+        `SELECT id FROM vehicles
+         WHERE user_id = $1 AND deleted_at IS NULL
+         ORDER BY is_primary DESC, updated_at DESC
+         LIMIT 1`,
+        [user.id],
+      );
+      vehicleId = primary.rows[0]?.id || null;
+    }
+
+    const safetyAcceptedAt = registrationOptions.safetyAccepted
+      ? new Date().toISOString()
+      : null;
+    const emergencyConfirmedAt = registrationOptions.emergencyConfirmed
+      ? new Date().toISOString()
+      : null;
+
     let registration;
     if (existing.rows[0]) {
       const updated = await client.query(
         `UPDATE trip_registrations
-         SET status = $1, registered_at = NOW(), cancelled_at = NULL, updated_at = NOW()
+         SET status = $1,
+             registered_at = NOW(),
+             cancelled_at = NULL,
+             vehicle_id = $3,
+             passengers_count = $4,
+             children_count = $5,
+             pets_count = $6,
+             camping_mode = $7,
+             meeting_point_note = $8,
+             safety_accepted_at = COALESCE($9, safety_accepted_at),
+             emergency_confirmed_at = COALESCE($10, emergency_confirmed_at),
+             updated_at = NOW()
          WHERE id = $2 RETURNING *`,
-        [status, existing.rows[0].id],
+        [
+          status,
+          existing.rows[0].id,
+          vehicleId,
+          registrationOptions.passengersCount,
+          registrationOptions.childrenCount,
+          registrationOptions.petsCount,
+          registrationOptions.campingMode,
+          registrationOptions.meetingPointNote,
+          safetyAcceptedAt,
+          emergencyConfirmedAt,
+        ],
       );
       registration = updated.rows[0];
     } else {
       const inserted = await client.query(
-        `INSERT INTO trip_registrations (trip_id, user_id, status)
-         VALUES ($1,$2,$3) RETURNING *`,
-        [tripId, user.id, status],
+        `INSERT INTO trip_registrations (
+           trip_id, user_id, status, vehicle_id,
+           passengers_count, children_count, pets_count,
+           camping_mode, meeting_point_note,
+           safety_accepted_at, emergency_confirmed_at
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
+        [
+          tripId,
+          user.id,
+          status,
+          vehicleId,
+          registrationOptions.passengersCount,
+          registrationOptions.childrenCount,
+          registrationOptions.petsCount,
+          registrationOptions.campingMode,
+          registrationOptions.meetingPointNote,
+          safetyAcceptedAt,
+          emergencyConfirmedAt,
+        ],
       );
       registration = inserted.rows[0];
     }
@@ -1653,6 +1777,7 @@ async function joinTrip(tripId, user, req) {
       tripId,
       status,
       readinessSelectedCount: selectedRequirementIds.length,
+      vehicleId: registration.vehicle_id || null,
     },
     req,
   });
@@ -1920,6 +2045,16 @@ async function markAttendance(tripId, payload, actor, req) {
     },
     req,
   });
+
+  // P4: Passport stamps + loyalty (idempotent; non-fatal)
+  if (row.attended) {
+    try {
+      const communityIntegration = require('./communityIntegrationService');
+      await communityIntegration.onTripAttendanceConfirmed(userId, tripId);
+    } catch {
+      /* non-fatal */
+    }
+  }
 
   // completed_trips synced by DB trigger via attended boolean
   return mapAttendanceRow(row);
@@ -2280,6 +2415,7 @@ module.exports = {
   mapTrip,
   getTripRow,
   listActiveRequirements,
+  normalizeRegistrationOptions,
   TRIP_CATEGORIES,
   TRIP_CATEGORY_CATALOG,
   listTripCategoryCatalog,

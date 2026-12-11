@@ -1,6 +1,5 @@
 import type { ApiResponse } from "./types";
-
-const TOKEN_KEY = "keepers_admin_token";
+import { ADMIN_TOKEN_KEY, clearAdminSessionStorage } from "./adminSession";
 
 export function getApiBase(): string {
   const base = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/$/, "");
@@ -14,13 +13,13 @@ export function getApiBase(): string {
 
 export function getStoredToken(): string | null {
   if (typeof window === "undefined") return null;
-  return localStorage.getItem(TOKEN_KEY);
+  return localStorage.getItem(ADMIN_TOKEN_KEY);
 }
 
 export function setStoredToken(token: string | null): void {
   if (typeof window === "undefined") return;
-  if (token) localStorage.setItem(TOKEN_KEY, token);
-  else localStorage.removeItem(TOKEN_KEY);
+  if (token) localStorage.setItem(ADMIN_TOKEN_KEY, token);
+  else clearAdminSessionStorage();
 }
 
 export class ApiError extends Error {

@@ -33,6 +33,25 @@ const NAV_GROUPS = [
     ],
   },
   {
+    label: "Adventure Intelligence",
+    items: [
+      { href: "/adventure-routes", label: "Routes" },
+      { href: "/scouting", label: "Scouting review" },
+      { href: "/offline-packs", label: "Offline packs" },
+      { href: "/live-convoy", label: "Live convoy" },
+      { href: "/recovery", label: "Recovery Assist" },
+    ],
+  },
+  {
+    label: "Community Ecosystem",
+    items: [
+      { href: "/community", label: "Community" },
+      { href: "/passport", label: "Passport" },
+      { href: "/rewards", label: "Rewards" },
+      { href: "/marketplace", label: "Marketplace" },
+    ],
+  },
+  {
     label: "Content",
     items: [
       { href: "/carousel", label: "Carousel" },
@@ -40,13 +59,17 @@ const NAV_GROUPS = [
       { href: "/media", label: "Media" },
       { href: "/sponsors", label: "Sponsors" },
       { href: "/announcements", label: "Announcements" },
+      { href: "/notifications", label: "Notifications" },
       { href: "/documents", label: "Documents" },
       { href: "/academy", label: "Adventure Academy" },
     ],
   },
   {
     label: "System",
-    items: [{ href: "/settings", label: "Settings" }],
+    items: [
+      { href: "/audit", label: "Audit log" },
+      { href: "/settings", label: "Settings" },
+    ],
   },
 ];
 

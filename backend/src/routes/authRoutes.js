@@ -16,18 +16,20 @@ const { authenticate } = require('../middleware/auth');
 
 const router = express.Router();
 
+const rateLimitedJson = (message) => ({
+  success: false,
+  error: {
+    code: 'RATE_LIMITED',
+    message,
+  },
+});
+
 const accountDeletionRequestLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 5,
   standardHeaders: true,
   legacyHeaders: false,
-  message: {
-    success: false,
-    error: {
-      code: 'RATE_LIMITED',
-      message: 'Too many deletion requests. Please try again later.',
-    },
-  },
+  message: rateLimitedJson('Too many deletion requests. Please try again later.'),
 });
 
 const accountDeletionConfirmLimiter = rateLimit({
@@ -35,13 +37,48 @@ const accountDeletionConfirmLimiter = rateLimit({
   max: 10,
   standardHeaders: true,
   legacyHeaders: false,
-  message: {
-    success: false,
-    error: {
-      code: 'RATE_LIMITED',
-      message: 'Too many verification attempts. Please try again later.',
-    },
-  },
+  message: rateLimitedJson(
+    'Too many verification attempts. Please try again later.',
+  ),
+});
+
+/** P1.1 — dedicated auth abuse limiters (login limiter remains in server.js). */
+const signupLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: rateLimitedJson('Too many signup attempts. Please try again later.'),
+});
+
+const forgotPasswordLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: rateLimitedJson(
+    'Too many password reset requests. Please try again later.',
+  ),
+});
+
+const resetPasswordLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: rateLimitedJson(
+    'Too many password reset attempts. Please try again later.',
+  ),
+});
+
+const refreshLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: rateLimitedJson(
+    'Too many session refresh attempts. Please try again later.',
+  ),
 });
 
 router.get(
@@ -54,6 +91,7 @@ router.get(
 
 router.post(
   '/signup',
+  signupLimiter,
   validate(signupSchema),
   asyncHandler(async (req, res) => {
     const data = await authService.signup(req.body, req);
@@ -94,6 +132,7 @@ router.get(
 
 router.post(
   '/forgot-password',
+  forgotPasswordLimiter,
   asyncHandler(async (req, res) => {
     const data = await authService.requestPasswordReset(
       req.body.email,
@@ -119,6 +158,7 @@ router.post(
 
 router.post(
   '/reset-password',
+  resetPasswordLimiter,
   asyncHandler(async (req, res) => {
     const data = await authService.setPasswordWithRecoveryToken(
       req.body.accessToken,
@@ -184,6 +224,7 @@ router.post(
 
 router.post(
   '/refresh',
+  refreshLimiter,
   asyncHandler(async (req, res) => {
     const { getAnonClient } = require('../config/supabase');
     const { AppError } = require('../utils/AppError');

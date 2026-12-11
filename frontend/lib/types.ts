@@ -273,6 +273,8 @@ export type Sponsor = {
   name: string;
   logo?: string | null;
   url?: string | null;
+  description?: string | null;
+  placement?: 'home' | 'partners' | 'both';
   displayOrder?: number;
   isActive?: boolean;
 };

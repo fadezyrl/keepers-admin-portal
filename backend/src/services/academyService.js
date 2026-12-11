@@ -14,13 +14,28 @@ const MEDIA_TTL_SEC = 60 * 60;
 
 let bootstrapPromise = null;
 
+/**
+ * Resolve Academy media HMAC secret (P1.1).
+ * Prefer ACADEMY_MEDIA_SIGNING_SECRET, then REVALIDATE_SECRET.
+ * Production refuses weak/missing secrets. Non-production may use a
+ * deterministic local secret so unit tests and local Academy still work.
+ */
 function signingSecret() {
-  return (
-    env.revalidateSecret ||
-    env.supabaseJwtSecret ||
-    env.supabaseServiceRoleKey ||
-    'keepers-academy-dev-secret'
-  );
+  const dedicated = (env.academyMediaSigningSecret || '').trim();
+  const revalidate = (env.revalidateSecret || '').trim();
+  const secret = dedicated || revalidate;
+  if (secret) return secret;
+
+  if (env.nodeEnv === 'production') {
+    throw new AppError(
+      503,
+      'ACADEMY_MEDIA_MISCONFIGURED',
+      'Academy media signing secret is not configured',
+    );
+  }
+
+  // Local/test only — never used when NODE_ENV=production
+  return 'keepers-academy-local-test-secret';
 }
 
 function pageFilename(pageNumber) {
@@ -614,6 +629,7 @@ module.exports = {
   openAcademyAsset,
   mediaUrl,
   verifyMediaSignature,
+  signingSecret,
   summarizeProgress,
   mapLessonRow,
   mapManualRow,

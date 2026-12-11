@@ -31,6 +31,10 @@ export default function SponsorsPage() {
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
   const [logo, setLogo] = useState("");
+  const [description, setDescription] = useState("");
+  const [placement, setPlacement] = useState<"home" | "partners" | "both">(
+    "home",
+  );
   const [busy, setBusy] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
 
@@ -43,6 +47,8 @@ export default function SponsorsPage() {
     setName("");
     setUrl("");
     setLogo("");
+    setDescription("");
+    setPlacement("home");
     setDrawerOpen(true);
   }
 
@@ -51,6 +57,8 @@ export default function SponsorsPage() {
     setName(s.name);
     setUrl(s.url || "");
     setLogo(s.logo || "");
+    setDescription(s.description || "");
+    setPlacement(s.placement || "home");
     setDrawerOpen(true);
   }
 
@@ -63,6 +71,8 @@ export default function SponsorsPage() {
         name: name.trim(),
         url: url.trim() || undefined,
         logo: logo.trim() || undefined,
+        description: description.trim() || null,
+        placement,
         isActive: editing?.isActive ?? true,
         displayOrder: editing?.displayOrder ?? rows.length,
       });
@@ -191,6 +201,11 @@ export default function SponsorsPage() {
         ),
     },
     {
+      key: "placement",
+      header: "Placement",
+      cell: (s) => s.placement || "home",
+    },
+    {
       key: "active",
       header: "Active",
       cell: (s) => <StatusBadge status={s.isActive === false ? "draft" : "active"} />,
@@ -276,6 +291,27 @@ export default function SponsorsPage() {
               value={url}
               onChange={(e) => setUrl(e.target.value)}
             />
+          </FormField>
+          <FormField label="Description">
+            <textarea
+              className="admin-input min-h-24"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              maxLength={2000}
+            />
+          </FormField>
+          <FormField label="Placement">
+            <select
+              className="admin-input"
+              value={placement}
+              onChange={(e) =>
+                setPlacement(e.target.value as "home" | "partners" | "both")
+              }
+            >
+              <option value="home">Home</option>
+              <option value="partners">Partners screen</option>
+              <option value="both">Home + Partners</option>
+            </select>
           </FormField>
           <MediaPicker label="Logo" bucket="sponsors" value={logo} onChange={setLogo} />
         </form>
