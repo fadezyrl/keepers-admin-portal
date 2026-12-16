@@ -9,7 +9,7 @@ const {
   SIGNUP_LEVEL_CODES,
   SIGNUP_ALLOWED_RANK_GROUPS,
 } = require('./progressionLevels');
-const { queueOutboundEmail } = require('./outboundMail');
+const { queueOutboundEmail, sendOutboundEmail } = require('./outboundMail');
 const { buildSignupReceivedEmail } = require('../email/templates/signupReceived');
 const { buildPasswordResetEmail } = require('../email/templates/passwordReset');
 
@@ -467,24 +467,44 @@ async function requestPasswordReset(email, redirectTo) {
           resetUrl: data.properties.action_link,
           memberName: profile.rows[0]?.first_name || 'Adventurer',
         });
-        // Queue SMTP/resend — do not block the HTTP response.
-        queueOutboundEmail({
+        // Await with timeout (outboundMail). If Render SMTP is blocked, fall back.
+        const sent = await sendOutboundEmail({
           to: normalized,
           subject: mail.subject,
           html: mail.html,
           text: mail.text,
           tags: { type: 'password_reset' },
         });
-        return generic;
+        if (sent.ok) {
+          return generic;
+        }
+        console.warn(
+          '[email] password reset SMTP/resend failed; falling back to Supabase mailer:',
+          sent.error || sent.reason || sent.provider || 'unknown',
+        );
+      } else {
+        console.warn(
+          '[email] password reset generateLink failed; falling back to Supabase mailer:',
+          error?.message || 'no action_link',
+        );
       }
+    } else {
       console.warn(
-        '[email] password reset generateLink failed; falling back to Supabase mailer',
-        error?.message || 'no action_link',
+        '[email] password reset: branded provider not configured; using Supabase mailer',
       );
     }
 
-    // Fallback: Supabase Auth sends the reset email (not notifications@ branding).
-    await anon.auth.resetPasswordForEmail(normalized, { redirectTo: target });
+    // Fallback: Supabase Auth sends the reset email (may not be notifications@).
+    const { error: resetError } = await anon.auth.resetPasswordForEmail(
+      normalized,
+      { redirectTo: target },
+    );
+    if (resetError) {
+      console.warn(
+        '[email] password reset Supabase mailer failed:',
+        resetError.message || 'unknown',
+      );
+    }
   } catch (err) {
     console.warn('[email] password reset error:', err?.message || 'unknown');
   }
