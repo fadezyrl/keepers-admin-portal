@@ -44,12 +44,19 @@ const env = {
 
   /**
    * Transactional email (welcome on Admin approval).
-   * Provider: none | console | resend. Credentials stay backend-only.
+   * Provider: none | console | resend | smtp. Credentials stay backend-only.
    * status=sent means the provider accepted the API request — not inbox delivery proof.
    */
   emailProvider: (process.env.EMAIL_PROVIDER || 'none').trim().toLowerCase(),
   resendApiKey: required('RESEND_API_KEY'),
-  emailFrom: required('EMAIL_FROM'),
+  /** Gmail / Workspace SMTP (used when EMAIL_PROVIDER=smtp). Never log values. */
+  smtpHost: required('SMTP_HOST'),
+  smtpPort: Number(process.env.SMTP_PORT || 587),
+  smtpUser: required('SMTP_USER'),
+  smtpPass: required('SMTP_PASS'),
+  emailFrom:
+    required('EMAIL_FROM') ||
+    'Keepers Adventures <notifications@keepersadventures.com>',
   emailReplyTo: required('EMAIL_REPLY_TO'),
   /** Absolute HTTPS URL to official light logo (for dark email backgrounds). */
   emailLogoUrl:
