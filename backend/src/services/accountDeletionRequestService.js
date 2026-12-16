@@ -5,6 +5,10 @@ const { env } = require('../config/env');
 const { AppError } = require('../utils/AppError');
 const { writeAudit } = require('./auditService');
 const { executeAccountDeletion } = require('./authService');
+const { sendOutboundEmail } = require('./outboundMail');
+const {
+  buildAccountDeletionVerifyEmail,
+} = require('../email/templates/accountDeletionVerify');
 
 const GENERIC_REQUEST_MESSAGE =
   'If an account exists for that email, we sent a verification link. Check your inbox and spam folder.';
@@ -48,8 +52,8 @@ async function findActiveMemberByEmail(email) {
 }
 
 async function requestAccountDeletion(emailInput, req) {
-  const anon = getAnonClient();
-  if (!anon) {
+  const admin = getAdminClient();
+  if (!admin) {
     throw new AppError(503, 'AUTH_NOT_CONFIGURED', 'Supabase Auth is not configured');
   }
 
@@ -84,19 +88,52 @@ async function requestAccountDeletion(emailInput, req) {
   );
 
   const redirectTo = verificationRedirectUrl(plainToken);
-  const { error } = await anon.auth.signInWithOtp({
-    email,
-    options: {
-      shouldCreateUser: false,
-      emailRedirectTo: redirectTo,
-    },
-  });
+  let otpCode = null;
+  let mailOk = false;
 
-  if (error) {
-    console.error('[account-deletion-request] OTP send failed', {
-      code: error.code,
-      message: error.message,
+  try {
+    // Create OTP/magic-link material without Supabase sending its own email.
+    const { data: linkData, error: linkError } = await admin.auth.admin.generateLink({
+      type: 'magiclink',
+      email,
+      options: {
+        redirectTo,
+      },
     });
+    if (!linkError && linkData?.properties?.email_otp) {
+      otpCode = String(linkData.properties.email_otp);
+    }
+  } catch (err) {
+    console.warn(
+      '[account-deletion-request] generateLink failed:',
+      err?.message || 'unknown',
+    );
+  }
+
+  try {
+    const mail = buildAccountDeletionVerifyEmail({
+      verifyUrl: redirectTo,
+      otp: otpCode,
+    });
+    const sent = await sendOutboundEmail({
+      to: email,
+      subject: mail.subject,
+      html: mail.html,
+      text: mail.text,
+      tags: { type: 'account_deletion_verify' },
+    });
+    mailOk = Boolean(sent.ok);
+    if (!sent.ok && !sent.skipped) {
+      console.warn(
+        '[account-deletion-request] verify email failed:',
+        sent.error || sent.provider,
+      );
+    }
+  } catch (err) {
+    console.warn(
+      '[account-deletion-request] verify email error:',
+      err?.message || 'unknown',
+    );
   }
 
   await writeAudit({
@@ -107,7 +144,8 @@ async function requestAccountDeletion(emailInput, req) {
     metadata: {
       channel: 'public_web',
       emailDomain: email.split('@')[1] || null,
-      otpDispatched: !error,
+      otpDispatched: Boolean(otpCode),
+      mailDispatched: mailOk,
     },
     req,
   });

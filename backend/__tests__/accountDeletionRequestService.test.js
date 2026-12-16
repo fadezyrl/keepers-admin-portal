@@ -11,6 +11,7 @@ const dbPath = path.resolve(__dirname, '../src/config/db.js');
 const supabasePath = path.resolve(__dirname, '../src/config/supabase.js');
 const auditPath = path.resolve(__dirname, '../src/services/auditService.js');
 const authServicePath = path.resolve(__dirname, '../src/services/authService.js');
+const outboundMailPath = path.resolve(__dirname, '../src/services/outboundMail.js');
 const servicePath = path.resolve(
   __dirname,
   '../src/services/accountDeletionRequestService.js',
@@ -21,6 +22,8 @@ const EMAIL = 'member@example.com';
 
 let rows;
 let otpCalls;
+let generateLinkCalls;
+let mailCalls;
 let verifyOtpImpl;
 let executeCalls;
 let auditCalls;
@@ -32,6 +35,8 @@ function hashToken(plainToken) {
 function stubDeps() {
   rows = [];
   otpCalls = [];
+  generateLinkCalls = [];
+  mailCalls = [];
   verifyOtpImpl = async () => ({ data: { user: null }, error: { message: 'fail' } });
   executeCalls = [];
   auditCalls = [];
@@ -180,9 +185,34 @@ function stubDeps() {
         auth: {
           admin: {
             signOut: async () => ({}),
+            generateLink: async (payload) => {
+              generateLinkCalls.push(payload);
+              return {
+                data: {
+                  properties: {
+                    action_link: 'https://example.com/magic',
+                    email_otp: '654321',
+                  },
+                },
+                error: null,
+              };
+            },
           },
         },
       }),
+    },
+  };
+
+  delete require.cache[outboundMailPath];
+  require.cache[outboundMailPath] = {
+    id: outboundMailPath,
+    filename: outboundMailPath,
+    loaded: true,
+    exports: {
+      sendOutboundEmail: async (payload) => {
+        mailCalls.push(payload);
+        return { ok: true, provider: 'smtp', messageId: 'mock-mail' };
+      },
     },
   };
 
@@ -239,7 +269,7 @@ describe('accountDeletionRequestService', () => {
     );
   });
 
-  it('creates a pending request and dispatches OTP for an existing member', async () => {
+  it('creates a pending request and sends branded verify email for an existing member', async () => {
     const service = loadService();
     rows.push({
       table: 'profiles',
@@ -254,13 +284,17 @@ describe('accountDeletionRequestService', () => {
     });
 
     assert.equal(result.message, service.GENERIC_REQUEST_MESSAGE);
-    assert.equal(otpCalls.length, 1);
-    assert.equal(otpCalls[0].email, EMAIL);
-    assert.equal(otpCalls[0].options.shouldCreateUser, false);
+    assert.equal(otpCalls.length, 0);
+    assert.equal(generateLinkCalls.length, 1);
+    assert.equal(generateLinkCalls[0].type, 'magiclink');
+    assert.equal(generateLinkCalls[0].email, EMAIL);
     assert.match(
-      otpCalls[0].options.emailRedirectTo,
+      generateLinkCalls[0].options.redirectTo,
       /\/delete-account\/verify\?token=/,
     );
+    assert.equal(mailCalls.length, 1);
+    assert.equal(mailCalls[0].to, EMAIL);
+    assert.match(mailCalls[0].html, /654321|Confirm|deletion/i);
 
     const request = rows.find((r) => r.table === 'requests');
     assert.ok(request);
@@ -268,6 +302,8 @@ describe('accountDeletionRequestService', () => {
     assert.equal(request.member_id, MEMBER_ID);
     assert.equal(auditCalls.length, 1);
     assert.equal(auditCalls[0].action, 'member.account_deletion_requested');
+    assert.equal(auditCalls[0].metadata.mailDispatched, true);
+    assert.equal(auditCalls[0].metadata.otpDispatched, true);
   });
 
   it('confirms deletion with a valid token and reuses executeAccountDeletion', async () => {

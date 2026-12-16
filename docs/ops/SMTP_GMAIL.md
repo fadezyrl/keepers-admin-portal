@@ -2,11 +2,20 @@
 
 ## Purpose
 
-Send branded membership welcome emails after Admin approval from
-`notifications@keepersadventures.com` via the Express email provider stack
-(`EMAIL_PROVIDER=smtp` → nodemailer → Gmail SMTP).
+Send **all app transactional emails** from
+`Keepers Adventures <notifications@keepersadventures.com>` via the Express
+email provider stack (`EMAIL_PROVIDER=smtp` → nodemailer → Gmail SMTP):
 
-Main already has a provider-based welcome flow (`emailService` + `email_deliveries`).
+| Trigger | Template |
+|---------|----------|
+| Member signup | Application received (pending Admin) |
+| Forgot password | Password reset link |
+| Account deletion request | Verify link (+ OTP when available) |
+| Admin approves membership | Welcome email (`emailService` + `email_deliveries`) |
+
+Supabase Auth still **generates** recovery/magic-link tokens via the Admin API.
+Those messages are **not** sent by Supabase mail — our SMTP provider sends the branded message.
+
 SMTP is one provider alongside `resend`, `console`, and `none`.
 
 ## Environment variables (names only)
@@ -45,14 +54,14 @@ node scripts/test-smtp.js --send you@example.com
 
 Expected connection-only result: `OK: SMTP connection and authentication succeeded`.
 
-## Approval flow
+## Flows
 
-When an Admin sets a member to `approved` from `pending` or `rejected`:
+- **Signup:** after profile create → `signupReceived` email (non-fatal).
+- **Forgot password:** `admin.generateLink(recovery)` → branded reset email (always returns generic API message).
+- **Account deletion:** store verify token → branded email with link (+ OTP from `generateLink` when available).
+- **Admin approval:** `emailService.enqueueWelcomeEmailOnApproval` (idempotent delivery row).
 
-1. In-app notification is created.
-2. `emailService.enqueueWelcomeEmailOnApproval` queues an idempotent delivery.
-3. The configured provider (`smtp` / `resend` / …) sends the branded template.
-4. Provider failures are **non-fatal** — membership approval still succeeds.
+Provider failures are **non-fatal** for these user-facing flows.
 
 ## Production / Render (manual — not done by agents)
 

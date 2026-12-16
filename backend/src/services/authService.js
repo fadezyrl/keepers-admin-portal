@@ -9,6 +9,9 @@ const {
   SIGNUP_LEVEL_CODES,
   SIGNUP_ALLOWED_RANK_GROUPS,
 } = require('./progressionLevels');
+const { sendOutboundEmail } = require('./outboundMail');
+const { buildSignupReceivedEmail } = require('../email/templates/signupReceived');
+const { buildPasswordResetEmail } = require('../email/templates/passwordReset');
 
 async function getMembershipLevelByCode(code) {
   const res = await query(
@@ -234,6 +237,23 @@ async function signup(payload, req) {
     req,
   });
 
+  // Branded "application received" mail from notifications@ (non-fatal)
+  try {
+    const mail = buildSignupReceivedEmail({ memberName: firstName });
+    const sent = await sendOutboundEmail({
+      to: email,
+      subject: mail.subject,
+      html: mail.html,
+      text: mail.text,
+      tags: { type: 'signup_received' },
+    });
+    if (!sent.ok && !sent.skipped) {
+      console.warn('[email] signup received failed:', sent.error || sent.provider);
+    }
+  } catch (err) {
+    console.warn('[email] signup received error:', err?.message || 'unknown');
+  }
+
   return {
     userId,
     email,
@@ -408,17 +428,60 @@ function summarizeUser(authUser, ctx) {
 }
 
 async function requestPasswordReset(email, redirectTo) {
-  const anon = getAnonClient();
-  if (!anon) {
+  const admin = getAdminClient();
+  if (!admin) {
     throw new AppError(503, 'AUTH_NOT_CONFIGURED', 'Supabase Auth is not configured');
   }
+  const normalized = String(email || '')
+    .trim()
+    .toLowerCase();
   const target =
     redirectTo ||
     process.env.MOBILE_RESET_REDIRECT_URL ||
     'https://keepers-admin-portal.vercel.app/auth/mobile-reset';
-  // Always return success to avoid email enumeration
-  await anon.auth.resetPasswordForEmail(email, { redirectTo: target });
-  return { message: 'If an account exists, a password reset link has been sent' };
+
+  // Always return the same message to avoid email enumeration.
+  const generic = {
+    message: 'If an account exists, a password reset link has been sent',
+  };
+  if (!normalized) return generic;
+
+  try {
+    // Generate recovery link without Supabase sending its own email.
+    const { data, error } = await admin.auth.admin.generateLink({
+      type: 'recovery',
+      email: normalized,
+      options: { redirectTo: target },
+    });
+    if (error || !data?.properties?.action_link) {
+      return generic;
+    }
+
+    const profile = await query(
+      `SELECT first_name FROM member_profiles
+       WHERE lower(email) = lower($1) AND deleted_at IS NULL
+       LIMIT 1`,
+      [normalized],
+    );
+    const mail = buildPasswordResetEmail({
+      resetUrl: data.properties.action_link,
+      memberName: profile.rows[0]?.first_name || 'Adventurer',
+    });
+    const sent = await sendOutboundEmail({
+      to: normalized,
+      subject: mail.subject,
+      html: mail.html,
+      text: mail.text,
+      tags: { type: 'password_reset' },
+    });
+    if (!sent.ok && !sent.skipped) {
+      console.warn('[email] password reset failed:', sent.error || sent.provider);
+    }
+  } catch (err) {
+    console.warn('[email] password reset error:', err?.message || 'unknown');
+  }
+
+  return generic;
 }
 
 async function changePassword(userId, email, currentPassword, nextPassword) {

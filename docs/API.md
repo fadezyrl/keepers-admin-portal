@@ -23,11 +23,11 @@ Auth header: `Authorization: Bearer <supabase_access_token>`
 | GET | `/auth/signup-levels` | No | Catalog of signup-eligible driving levels (ranks below Pre-Marshall) |
 | POST | `/auth/login` | No | Blocks pending/suspended/rejected |
 | GET | `/auth/me` | Yes | Full profile + roles/permissions |
-| POST | `/auth/forgot-password` | No | Supabase reset email (`redirectTo` / mobile deep link) |
+| POST | `/auth/forgot-password` | No | Branded reset email via app SMTP (`notifications@…`); link from Supabase Admin `generateLink` |
 | POST | `/auth/change-password` | Yes | `{ currentPassword, nextPassword }` |
 | POST | `/auth/reset-password` | No | Recovery token → new password |
 | POST | `/auth/delete-account` | Yes | `{ password }` reauth + scrub + auth delete |
-| POST | `/auth/account-deletion-requests` | No | Public `{ email }` — always generic response; emails verification via Supabase OTP/magic link when account exists |
+| POST | `/auth/account-deletion-requests` | No | Public `{ email }` — always generic response; branded verify email via app SMTP when account exists |
 | POST | `/auth/account-deletion-requests/confirm` | No | `{ token }` from verification redirect — runs same scrub/delete as self-serve |
 | POST | `/auth/account-deletion-requests/confirm-otp` | No | `{ email, otp }` alternate ownership proof when magic-link redirect is unavailable |
 | POST | `/auth/refresh` | No | `{ refreshToken }` |
