@@ -9,7 +9,7 @@ const {
   SIGNUP_LEVEL_CODES,
   SIGNUP_ALLOWED_RANK_GROUPS,
 } = require('./progressionLevels');
-const { sendOutboundEmail } = require('./outboundMail');
+const { queueOutboundEmail } = require('./outboundMail');
 const { buildSignupReceivedEmail } = require('../email/templates/signupReceived');
 const { buildPasswordResetEmail } = require('../email/templates/passwordReset');
 
@@ -237,21 +237,18 @@ async function signup(payload, req) {
     req,
   });
 
-  // Branded "application received" mail from notifications@ (non-fatal)
+  // Branded mail in background — never block signup HTTP response on SMTP.
   try {
     const mail = buildSignupReceivedEmail({ memberName: firstName });
-    const sent = await sendOutboundEmail({
+    queueOutboundEmail({
       to: email,
       subject: mail.subject,
       html: mail.html,
       text: mail.text,
       tags: { type: 'signup_received' },
     });
-    if (!sent.ok && !sent.skipped) {
-      console.warn('[email] signup received failed:', sent.error || sent.provider);
-    }
   } catch (err) {
-    console.warn('[email] signup received error:', err?.message || 'unknown');
+    console.warn('[email] signup received queue error:', err?.message || 'unknown');
   }
 
   return {
@@ -467,16 +464,14 @@ async function requestPasswordReset(email, redirectTo) {
       resetUrl: data.properties.action_link,
       memberName: profile.rows[0]?.first_name || 'Adventurer',
     });
-    const sent = await sendOutboundEmail({
+    // Queue SMTP — return API response immediately so the app does not spin forever.
+    queueOutboundEmail({
       to: normalized,
       subject: mail.subject,
       html: mail.html,
       text: mail.text,
       tags: { type: 'password_reset' },
     });
-    if (!sent.ok && !sent.skipped) {
-      console.warn('[email] password reset failed:', sent.error || sent.provider);
-    }
   } catch (err) {
     console.warn('[email] password reset error:', err?.message || 'unknown');
   }

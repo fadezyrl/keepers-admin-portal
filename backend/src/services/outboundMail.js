@@ -1,15 +1,32 @@
 /**
  * Thin dispatch helper for all app-owned transactional emails.
  * Uses EMAIL_PROVIDER (smtp | resend | console | none). Never logs secrets.
+ *
+ * Auth/signup/reset must NOT block on SMTP — use queueOutboundEmail.
  */
 const { getEmailProvider } = require('../email/providers');
 const { env } = require('../config/env');
+
+const SEND_TIMEOUT_MS = 15_000;
 
 function sanitizeMailError(err) {
   return String(err?.message || err || 'send failed')
     .replace(/pass(word)?[=:].*/gi, '[redacted]')
     .replace(/re_[A-Za-z0-9_]+/g, '[redacted]')
     .slice(0, 300);
+}
+
+function withTimeout(promise, ms, label) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`${label} timed out after ${ms}ms`)),
+      ms,
+    );
+  });
+  return Promise.race([promise, timeout]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
 }
 
 /**
@@ -38,14 +55,18 @@ async function sendOutboundEmail(payload) {
   }
 
   try {
-    const result = await provider.send({
-      to,
-      subject: payload.subject,
-      html: payload.html,
-      text: payload.text,
-      replyTo: env.emailReplyTo || undefined,
-      tags: payload.tags,
-    });
+    const result = await withTimeout(
+      provider.send({
+        to,
+        subject: payload.subject,
+        html: payload.html,
+        text: payload.text,
+        replyTo: env.emailReplyTo || undefined,
+        tags: payload.tags,
+      }),
+      SEND_TIMEOUT_MS,
+      'outbound email',
+    );
     if (!result.accepted) {
       return {
         ok: false,
@@ -68,7 +89,34 @@ async function sendOutboundEmail(payload) {
   }
 }
 
+/**
+ * Fire-and-forget send so HTTP handlers can return immediately.
+ * Never throws to the caller.
+ */
+function queueOutboundEmail(payload) {
+  const tag = payload?.tags?.type || 'transactional';
+  setImmediate(() => {
+    sendOutboundEmail(payload)
+      .then((sent) => {
+        if (!sent.ok && !sent.skipped) {
+          console.warn(
+            `[email] queued ${tag} failed:`,
+            sent.error || sent.provider || 'unknown',
+          );
+        }
+      })
+      .catch((err) => {
+        console.warn(
+          `[email] queued ${tag} error:`,
+          sanitizeMailError(err),
+        );
+      });
+  });
+}
+
 module.exports = {
   sendOutboundEmail,
+  queueOutboundEmail,
   sanitizeMailError,
+  SEND_TIMEOUT_MS,
 };

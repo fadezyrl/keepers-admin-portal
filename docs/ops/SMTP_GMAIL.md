@@ -62,6 +62,8 @@ Expected connection-only result: `OK: SMTP connection and authentication succeed
 - **Admin approval:** `emailService.enqueueWelcomeEmailOnApproval` (idempotent delivery row).
 
 Provider failures are **non-fatal** for these user-facing flows.
+Signup / forgot-password / deletion **queue** SMTP in the background so the
+HTTP response is not blocked if Gmail/SMTP is slow or blocked on the host.
 
 ## Production / Render (manual — not done by agents)
 

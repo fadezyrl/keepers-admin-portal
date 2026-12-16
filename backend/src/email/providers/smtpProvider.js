@@ -31,6 +31,10 @@ function createSmtpProvider(config) {
       port,
       secure: port === 465,
       auth: { user, pass },
+      // Prevent Render/API workers from hanging forever on blocked SMTP ports.
+      connectionTimeout: 12_000,
+      greetingTimeout: 12_000,
+      socketTimeout: 20_000,
     });
     return transporter;
   }

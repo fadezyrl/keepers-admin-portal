@@ -213,6 +213,9 @@ function stubDeps() {
         mailCalls.push(payload);
         return { ok: true, provider: 'smtp', messageId: 'mock-mail' };
       },
+      queueOutboundEmail: (payload) => {
+        mailCalls.push(payload);
+      },
     },
   };
 

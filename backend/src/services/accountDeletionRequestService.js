@@ -5,7 +5,7 @@ const { env } = require('../config/env');
 const { AppError } = require('../utils/AppError');
 const { writeAudit } = require('./auditService');
 const { executeAccountDeletion } = require('./authService');
-const { sendOutboundEmail } = require('./outboundMail');
+const { queueOutboundEmail } = require('./outboundMail');
 const {
   buildAccountDeletionVerifyEmail,
 } = require('../email/templates/accountDeletionVerify');
@@ -89,7 +89,7 @@ async function requestAccountDeletion(emailInput, req) {
 
   const redirectTo = verificationRedirectUrl(plainToken);
   let otpCode = null;
-  let mailOk = false;
+  let mailQueued = false;
 
   try {
     // Create OTP/magic-link material without Supabase sending its own email.
@@ -115,23 +115,17 @@ async function requestAccountDeletion(emailInput, req) {
       verifyUrl: redirectTo,
       otp: otpCode,
     });
-    const sent = await sendOutboundEmail({
+    queueOutboundEmail({
       to: email,
       subject: mail.subject,
       html: mail.html,
       text: mail.text,
       tags: { type: 'account_deletion_verify' },
     });
-    mailOk = Boolean(sent.ok);
-    if (!sent.ok && !sent.skipped) {
-      console.warn(
-        '[account-deletion-request] verify email failed:',
-        sent.error || sent.provider,
-      );
-    }
+    mailQueued = true;
   } catch (err) {
     console.warn(
-      '[account-deletion-request] verify email error:',
+      '[account-deletion-request] verify email queue error:',
       err?.message || 'unknown',
     );
   }
@@ -145,7 +139,7 @@ async function requestAccountDeletion(emailInput, req) {
       channel: 'public_web',
       emailDomain: email.split('@')[1] || null,
       otpDispatched: Boolean(otpCode),
-      mailDispatched: mailOk,
+      mailDispatched: mailQueued,
     },
     req,
   });
