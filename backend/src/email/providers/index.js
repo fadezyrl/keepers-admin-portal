@@ -20,8 +20,21 @@ function createNoneProvider() {
   };
 }
 
+function smtpCredentialsPresent() {
+  return Boolean(
+    (env.smtpHost || '').trim() &&
+      (env.smtpUser || '').trim() &&
+      (env.smtpPass || '').trim() &&
+      (env.emailFrom || '').trim(),
+  );
+}
+
 function createProviderFromEnv() {
-  const name = String(env.emailProvider || 'none').trim().toLowerCase();
+  let name = String(env.emailProvider || 'none').trim().toLowerCase();
+  // If Render/local set SMTP_* but forgot EMAIL_PROVIDER=smtp, still use Gmail.
+  if ((name === 'none' || !name) && smtpCredentialsPresent()) {
+    name = 'smtp';
+  }
   if (name === 'resend') {
     return createResendProvider({
       apiKey: env.resendApiKey,
@@ -42,6 +55,16 @@ function createProviderFromEnv() {
     return createConsoleProvider();
   }
   return createNoneProvider();
+}
+
+/** Safe boolean for /health — never includes secrets. */
+function isTransactionalEmailConfigured() {
+  const provider = createProviderFromEnv();
+  return provider.name === 'smtp' || provider.name === 'resend' || provider.name === 'console';
+}
+
+function getConfiguredEmailProviderName() {
+  return createProviderFromEnv().name;
 }
 
 function getEmailProvider() {
@@ -66,4 +89,7 @@ module.exports = {
   createConsoleProvider,
   createSmtpProvider,
   createNoneProvider,
+  smtpCredentialsPresent,
+  isTransactionalEmailConfigured,
+  getConfiguredEmailProviderName,
 };

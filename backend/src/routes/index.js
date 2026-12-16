@@ -21,6 +21,10 @@ const {
   getFirebaseInitError,
 } = require('../config/firebase');
 const { isAcademyMediaSigningConfigured } = require('../config/env');
+const {
+  isTransactionalEmailConfigured,
+  getConfiguredEmailProviderName,
+} = require('../email/providers');
 
 const router = express.Router();
 
@@ -35,6 +39,8 @@ router.get('/health', (_req, res) => {
       firebaseReady: isFirebaseReady(),
       firebaseError: getFirebaseInitError() || null,
       academyMediaSigningConfigured: isAcademyMediaSigningConfigured(),
+      emailConfigured: isTransactionalEmailConfigured(),
+      emailProvider: getConfiguredEmailProviderName(),
     },
   });
 });

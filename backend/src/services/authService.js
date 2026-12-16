@@ -426,7 +426,8 @@ function summarizeUser(authUser, ctx) {
 
 async function requestPasswordReset(email, redirectTo) {
   const admin = getAdminClient();
-  if (!admin) {
+  const anon = getAnonClient();
+  if (!admin || !anon) {
     throw new AppError(503, 'AUTH_NOT_CONFIGURED', 'Supabase Auth is not configured');
   }
   const normalized = String(email || '')
@@ -443,35 +444,47 @@ async function requestPasswordReset(email, redirectTo) {
   };
   if (!normalized) return generic;
 
+  const { getEmailProvider } = require('../email/providers');
+  const providerName = getEmailProvider().name;
+  const canSendBranded = providerName === 'smtp' || providerName === 'resend';
+
   try {
-    // Generate recovery link without Supabase sending its own email.
-    const { data, error } = await admin.auth.admin.generateLink({
-      type: 'recovery',
-      email: normalized,
-      options: { redirectTo: target },
-    });
-    if (error || !data?.properties?.action_link) {
-      return generic;
+    if (canSendBranded) {
+      // Generate recovery link without Supabase sending its own email.
+      const { data, error } = await admin.auth.admin.generateLink({
+        type: 'recovery',
+        email: normalized,
+        options: { redirectTo: target },
+      });
+      if (!error && data?.properties?.action_link) {
+        const profile = await query(
+          `SELECT first_name FROM member_profiles
+           WHERE lower(email) = lower($1) AND deleted_at IS NULL
+           LIMIT 1`,
+          [normalized],
+        );
+        const mail = buildPasswordResetEmail({
+          resetUrl: data.properties.action_link,
+          memberName: profile.rows[0]?.first_name || 'Adventurer',
+        });
+        // Queue SMTP/resend — do not block the HTTP response.
+        queueOutboundEmail({
+          to: normalized,
+          subject: mail.subject,
+          html: mail.html,
+          text: mail.text,
+          tags: { type: 'password_reset' },
+        });
+        return generic;
+      }
+      console.warn(
+        '[email] password reset generateLink failed; falling back to Supabase mailer',
+        error?.message || 'no action_link',
+      );
     }
 
-    const profile = await query(
-      `SELECT first_name FROM member_profiles
-       WHERE lower(email) = lower($1) AND deleted_at IS NULL
-       LIMIT 1`,
-      [normalized],
-    );
-    const mail = buildPasswordResetEmail({
-      resetUrl: data.properties.action_link,
-      memberName: profile.rows[0]?.first_name || 'Adventurer',
-    });
-    // Queue SMTP — return API response immediately so the app does not spin forever.
-    queueOutboundEmail({
-      to: normalized,
-      subject: mail.subject,
-      html: mail.html,
-      text: mail.text,
-      tags: { type: 'password_reset' },
-    });
+    // Fallback: Supabase Auth sends the reset email (not notifications@ branding).
+    await anon.auth.resetPasswordForEmail(normalized, { redirectTo: target });
   } catch (err) {
     console.warn('[email] password reset error:', err?.message || 'unknown');
   }
