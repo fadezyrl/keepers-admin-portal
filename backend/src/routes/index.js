@@ -16,6 +16,7 @@ const communityRoutes = require('./communityRoutes');
 const passportRoutes = require('./passportRoutes');
 const rewardsRoutes = require('./rewardsRoutes');
 const marketplaceRoutes = require('./marketplaceRoutes');
+const publicRoutes = require('./publicRoutes');
 const {
   isFirebaseReady,
   getFirebaseInitError,
@@ -45,6 +46,7 @@ router.get('/health', (_req, res) => {
   });
 });
 
+router.use('/public', publicRoutes);
 router.use('/auth', authRoutes);
 router.use('/members', memberRoutes);
 router.use('/vehicles', vehicleRoutes);
